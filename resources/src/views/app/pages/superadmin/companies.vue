@@ -1,0 +1,1319 @@
+<template>
+  <div class="main-content">
+    <breadcumb :page="'Sites'" :folder="'Super Admin'"/>
+
+    <div v-if="isLoading" class="loading_page spinner spinner-primary mr-3"></div>
+
+    <b-card class="wrapper" v-if="!isLoading">
+      <vue-good-table
+        mode="remote"
+        :columns="columns"
+        :totalRows="totalRows"
+        :rows="companies"
+        styleClass="table-hover tableOne vgt-table"
+      >
+        <div slot="table-actions" class="mt-2 mb-3">
+          <b-button @click="openOwnPassword()" variant="btn btn-outline-secondary btn-icon m-1" class="btn-rounded" title="Change your own super-admin password">
+            <i class="i-Lock-2"></i> My Password
+          </b-button>
+          <b-button @click="$router.push('/app/super-admin/impersonation-logs')" variant="btn btn-outline-primary btn-icon m-1" class="btn-rounded" title="View impersonation audit log">
+            <i class="i-Clock-3"></i> Impersonation Log
+          </b-button>
+          <b-button @click="openCreate()" variant="btn btn-primary btn-icon m-1" class="btn-rounded">
+            <i class="i-Add"></i> Add Site
+          </b-button>
+        </div>
+
+        <template slot="table-row" slot-scope="props">
+          <span v-if="props.column.field == 'name'">
+            <a href="#" @click.prevent="openDetail(props.row)"
+               class="text-primary" style="cursor:pointer;font-weight:600;"
+               title="View / edit site">
+              {{ props.row.name }}
+            </a>
+          </span>
+          <span v-else-if="props.column.field == 'is_active'">
+            <b-badge :variant="props.row.is_active ? 'success' : 'danger'">
+              {{ props.row.is_active ? 'Active' : 'Suspended' }}
+            </b-badge>
+          </span>
+          <span v-else-if="props.column.field == 'offline_enabled'">
+            <b-form-checkbox switch :checked="props.row.offline_enabled != 0"
+              @change="toggleOffline(props.row, $event)"
+              title="Allow this site's users to sell/buy while offline"/>
+          </span>
+          <span v-else-if="props.column.field == 'currency_symbol'">
+            <b-form-select size="sm" style="width:100px"
+              :value="currencyKey(props.row.currency_symbol)"
+              :options="currencyOptions"
+              @change="setCurrency(props.row, $event)"
+              title="Set this site's selling currency ($ or PKR)"/>
+          </span>
+          <span v-else-if="props.column.field == 'primary_domain'">
+            <template v-if="props.row.primary_domain">
+              <a :href="'https://' + props.row.primary_domain" target="_blank" rel="noopener"
+                 class="text-monospace text-primary" style="font-size:12px"
+                 title="Open the customer's site">{{ props.row.primary_domain }}</a>
+              <i class="i-Copy text-16 text-primary cursor-pointer ml-2" v-b-tooltip.hover
+                 title="Copy customer link" @click="copyLink(props.row.primary_domain)"></i>
+            </template>
+            <span v-else class="text-muted" style="font-size:11px">—</span>
+          </span>
+          <span v-else-if="props.column.field == 'actions'">
+            <a title="Install this site's desktop POS — one-time Engine + this site's data pack. Runs offline, syncs when online."
+               v-b-tooltip.hover @click="openDesktopInstall(props.row)">
+              <i :class="desktopBusy[props.row.id] ? 'i-Loading' : 'i-Download'"
+                 class="text-25 text-info cursor-pointer"></i>
+            </a>
+            <a v-if="isInstallable(props.row)" title="Connect a phone — install the scanner app on a phone via a QR/link."
+               v-b-tooltip.hover @click="openPhone(props.row)">
+              <i class="i-QR-Code text-25 text-primary cursor-pointer"></i>
+            </a>
+            <a v-if="props.row.is_active" title="Suspend" v-b-tooltip.hover @click="suspend(props.row)">
+              <i class="i-Lock-2 text-25 text-warning cursor-pointer"></i>
+            </a>
+            <a v-else title="Activate" v-b-tooltip.hover @click="activate(props.row)">
+              <i class="i-Unlock text-25 text-success cursor-pointer"></i>
+            </a>
+            <a title="Impersonate" v-b-tooltip.hover @click="impersonate(props.row)">
+              <i class="i-Administrator text-25 text-primary cursor-pointer"></i>
+            </a>
+            <a title="Users & passwords — reset any user's password" v-b-tooltip.hover @click="openUserPasswords(props.row)">
+              <i class="i-Key text-25 text-secondary cursor-pointer"></i>
+            </a>
+            <a title="Delete (recoverable — data kept, just hidden)" v-b-tooltip.hover @click="remove(props.row)">
+              <i class="i-Close-Window text-25 text-danger cursor-pointer"></i>
+            </a>
+            <a v-if="props.row.id !== 1" title="Delete PERMANENTLY — erases all this site's data forever"
+               v-b-tooltip.hover @click="openPurge(props.row)">
+              <i class="i-Trash-withMen text-25 text-danger cursor-pointer"></i>
+            </a>
+          </span>
+          <span v-else>{{ props.formattedRow[props.column.field] }}</span>
+        </template>
+      </vue-good-table>
+    </b-card>
+
+    <!-- Install / Download the POS app (super-admin only — this whole page is super-admin) -->
+    <b-modal hide-footer size="md" id="installModal"
+      :title="'Install POS' + (installRow ? ' — ' + installRow.name : '')">
+      <template v-if="installRow && installRow.primary_domain">
+        <p style="font-size:13px" class="mb-3">
+          Install this site's POS as an app on the shop's computer. The device needs internet
+          <strong>once</strong> to install; after that it runs <strong>offline</strong> and
+          syncs automatically whenever it's online.
+        </p>
+        <div class="text-center mb-3">
+          <img v-if="qrImageUrl" :src="qrImageUrl" width="160" height="160"
+            alt="Install QR" class="d-inline-block p-2 bg-white rounded border"/>
+          <div class="text-muted" style="font-size:11px">Scan to open on the shop device</div>
+        </div>
+        <label class="text-muted mb-1" style="font-size:12px">Install link</label>
+        <div class="d-flex align-items-center mb-3">
+          <b-form-input readonly :value="installUrl" size="sm" class="text-monospace"/>
+          <b-button size="sm" variant="outline-primary" class="ml-2"
+            @click="copyLink(installRow.primary_domain)">Copy</b-button>
+        </div>
+        <ol class="pl-3" style="font-size:13px">
+          <li>On the shop's PC (with internet), open the link above.</li>
+          <li>Log in, then <strong>Install the app</strong> (browser menu → "Install app", or the
+            install icon in the address bar).</li>
+          <li>It opens in its own window and keeps working offline afterward.</li>
+        </ol>
+        <b-button v-if="pwaInstallable" variant="primary" block @click="installHere">
+          <i class="i-Download mr-1"></i> Install now on this device
+        </b-button>
+        <small v-else class="text-muted d-block text-center">
+          Open the link on the device you want to install on, then use the browser's Install option.
+        </small>
+      </template>
+      <template v-else>
+        <p class="text-muted mb-0">
+          This site has no link yet. Create its subdomain first (see the <strong>Customer Link</strong>
+          column), then install.
+        </p>
+      </template>
+    </b-modal>
+
+    <!-- Connect a phone: install the slim scanner app on a phone via QR/link (Phase 1) -->
+    <b-modal hide-footer size="md" id="phoneModal" @hidden="pairingToken = ''"
+      :title="'Connect a phone' + (phoneRow ? ' — ' + phoneRow.name : '')">
+      <template v-if="phoneUrl">
+        <p style="font-size:13px" class="mb-3">
+          Scan this with the phone's camera to open the scanner app, then use the browser's
+          <strong>Add to Home screen</strong> / <strong>Install app</strong> option to install it.
+        </p>
+        <div class="text-center mb-3">
+          <qrcode-vue :value="phoneUrl" :size="180" level="M"
+            class="d-inline-block p-2 bg-white rounded border" />
+          <div class="text-muted" style="font-size:11px">Scan to open the scanner on the phone</div>
+        </div>
+        <label class="text-muted mb-1" style="font-size:12px">Phone link</label>
+        <div class="d-flex align-items-center mb-2">
+          <b-form-input readonly :value="phoneUrl" size="sm" class="text-monospace" />
+          <b-button size="sm" variant="outline-primary" class="ml-2" @click="copyText(phoneUrl)">Copy</b-button>
+        </div>
+        <hr class="my-3" />
+        <label class="text-muted mb-1" style="font-size:12px">Log this phone in to {{ phoneRow.name }}</label>
+        <div v-if="!pairingToken" class="mb-2">
+          <b-button size="sm" variant="primary" :disabled="pairingBusy" @click="generatePairing">
+            <i :class="pairingBusy ? 'i-Loading' : 'i-QR-Code'" class="mr-1"></i> Generate pairing QR
+          </b-button>
+          <div class="text-muted mt-1" style="font-size:11px">
+            A secure one-time code the phone scans to log in to this shop.
+          </div>
+        </div>
+        <div v-else class="text-center mb-2">
+          <qrcode-vue :value="pairingUrl" :size="180" level="M"
+            class="d-inline-block p-2 bg-white rounded border" />
+          <div class="text-muted" style="font-size:11px">
+            Scan with the phone to log it in.
+          </div>
+          <b-button size="sm" variant="outline-primary" class="mt-2" :disabled="pairingBusy" @click="generatePairing">
+            Regenerate
+          </b-button>
+        </div>
+        <small class="text-muted d-block">
+          Once paired, the phone can send scanned items to the bill open on the till, or ring up a cash sale itself.
+        </small>
+
+        <hr class="my-3" />
+        <label class="text-muted mb-1" style="font-size:12px">Paired phones</label>
+        <div v-if="devicesBusy && !pairedDevices.length" class="text-muted small">Loading…</div>
+        <div v-else-if="!pairedDevices.length" class="text-muted small">No phones paired yet.</div>
+        <table v-else class="table table-sm mb-0">
+          <tbody>
+            <tr v-for="d in pairedDevices" :key="d.id">
+              <td class="align-middle">
+                <div style="font-size:13px">
+                  {{ d.device_label || 'Phone' }}
+                  <span v-if="d.status !== 'active'" class="badge badge-secondary ml-1">revoked</span>
+                </div>
+                <small class="text-muted">last seen {{ fmtSeen(d.last_seen_at) }}</small>
+              </td>
+              <td class="align-middle text-right">
+                <b-button v-if="d.status === 'active'" size="sm" variant="outline-danger"
+                  :disabled="devicesBusy" @click="revokeDevice(d.id)">Revoke</b-button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </template>
+      <template v-else>
+        <p class="text-muted mb-0">
+          This site has no link yet. Create its subdomain first (see the <strong>Customer Link</strong>
+          column), then connect a phone.
+        </p>
+      </template>
+    </b-modal>
+
+    <!-- Desktop POS install: shared Engine (once) + this site's Data pack (seconds) -->
+    <b-modal hide-footer size="md" id="desktopModal" @hidden="stopFullPoll"
+      :title="'Install Desktop POS' + (desktopRow ? ' — ' + desktopRow.name : '')">
+      <p style="font-size:13px" class="mb-3">
+        One file installs everything for
+        <strong>{{ desktopRow ? desktopRow.name : 'this site' }}</strong> — the app, its database
+        and this site's data. After install it runs fully offline and syncs to the cloud when
+        online. It opens <strong>only {{ desktopRow ? desktopRow.name : 'this site' }}</strong>.
+      </p>
+
+      <!-- Single all-in-one installer for THIS site -->
+      <div class="border rounded p-3">
+        <div class="d-flex align-items-center mb-1">
+          <span class="badge badge-primary mr-2"><i class="i-Download"></i></span>
+          <strong style="font-size:13px">{{ desktopRow ? desktopRow.name : 'This site' }} — Desktop Installer</strong>
+          <span class="ml-auto" style="font-size:11px"
+            :class="full.state === 'ready' ? 'text-success' : 'text-muted'">
+            {{ fullLabel }}
+          </span>
+        </div>
+        <p class="text-muted mb-2" style="font-size:12px">
+          One ~200&nbsp;MB file — install it, launch, and log in. No separate engine step.
+        </p>
+        <!-- While building: live timer (auto-flips to Download when ready, no re-click) -->
+        <div v-if="full.state === 'building'" class="text-center p-2" style="font-size:13px">
+          <b-spinner small variant="primary" class="mr-2"></b-spinner>
+          <strong>Building {{ desktopRow ? desktopRow.name : 'this site' }}'s installer…</strong>
+          <div class="text-muted" style="font-size:11px">
+            Takes about 12&nbsp;minutes<span v-if="fullElapsed"> — {{ fullElapsed }} elapsed</span>.
+            It becomes downloadable automatically; you can close this and come back.
+          </div>
+        </div>
+        <!-- Windows-only: the live cloud is Linux and cannot compile a Windows .exe. Show clear
+             guidance (the exact command to run on the Windows build machine) instead of a
+             broken-looking "Build failed" that re-triggers a doomed build. -->
+        <div v-else-if="full.state === 'windows_only'" class="rounded p-2"
+             style="font-size:12px; background:#f3f1fb; border:1px solid #e2ddf5; color:#4b4760">
+          <div class="mb-1"><i class="i-Windows-2 mr-1"></i><strong>Built on the Windows machine</strong></div>
+          <div class="mb-2">The installer is compiled on the Windows build PC, then it appears here to download.
+            On that PC, run:</div>
+          <code class="d-block p-2 mb-1" style="background:#fff;border:1px solid #e2ddf5;border-radius:6px;user-select:all">
+            php artisan site:publish-installer {{ desktopRow ? desktopRow.id : '' }}
+          </code>
+          <div class="text-muted" style="font-size:11px">This cloud server is Linux and can't build a Windows .exe — this is expected, not an error.</div>
+        </div>
+        <b-button v-else size="sm" block :variant="full.state === 'ready' ? 'primary' : 'outline-primary'"
+          :disabled="fullBusy" @click="fullAction">
+          <i :class="fullBusy ? 'i-Loading' : 'i-Download'" class="mr-1"></i>
+          <template v-if="full.state === 'ready'">Download Installer ({{ full.size_mb || '~200' }} MB)</template>
+          <template v-else-if="full.state === 'error'">Build failed — retry</template>
+          <template v-else>Build this site's installer (~12 min)</template>
+        </b-button>
+        <!-- Regenerate: rebuild with the LATEST site data / app version. -->
+        <a v-if="full.state === 'ready'" href="#" class="d-block text-center mt-2 text-muted"
+          style="font-size:11px" @click.prevent="regenerateFull">
+          <i class="i-Repeat-2"></i> Rebuild with the latest data
+        </a>
+      </div>
+    </b-modal>
+
+    <!-- Permanent delete (hard purge) — danger, typed-name confirmation -->
+    <b-modal hide-footer size="md" id="purgeModal"
+      :title="'Permanently delete' + (purgeRow ? ' — ' + purgeRow.name : '')"
+      header-bg-variant="danger" header-text-variant="white">
+      <template v-if="purgeRow">
+        <b-alert show variant="danger" class="mb-3" style="font-size:13px">
+          <strong>This cannot be undone.</strong> Every record for
+          <strong>{{ purgeRow.name }}</strong> — products, sales, purchases, users, settings,
+          domains, HRM, everything — is permanently erased from the database.
+        </b-alert>
+        <p class="text-muted mb-2" style="font-size:12px">
+          A backup is written to <code>deploy/backups/</code> first, but recovery is manual.
+          To confirm, type the site's exact name below:
+        </p>
+        <b-form-input v-model="purgeConfirm" :placeholder="purgeRow.name" size="sm"
+          class="mb-3" :state="purgeConfirm ? purgeConfirm === purgeRow.name : null"
+          @keyup.enter="purgeConfirm === purgeRow.name && confirmPurge()" autocomplete="off"/>
+        <b-button variant="danger" block :disabled="purgeConfirm !== purgeRow.name || purgeBusy"
+          @click="confirmPurge">
+          <i :class="purgeBusy ? 'i-Loading' : 'i-Trash-withMen'" class="mr-1"></i>
+          Permanently delete this site
+        </b-button>
+        <b-button variant="outline-secondary" size="sm" block class="mt-2"
+          @click="$bvModal.hide('purgeModal')">Cancel</b-button>
+      </template>
+    </b-modal>
+
+    <!-- Create company modal -->
+    <validation-observer ref="createCompany">
+      <b-modal hide-footer size="md" id="createCompany" title="Create Site">
+        <b-form @submit.prevent="createCompany">
+          <b-row>
+            <b-col md="12" class="mb-2">
+              <label>Site Name *</label>
+              <b-form-input v-model="form.company_name" placeholder="e.g. Zainab Traders" required/>
+            </b-col>
+            <b-col md="12" class="mb-2">
+              <label>Domain</label>
+              <b-form-input v-model="form.domain" placeholder="e.g. mycompany.com or shop.localhost"
+                @input="form.domain = (form.domain || '').toLowerCase().replace(/[^a-z0-9.-]/g,'')"/>
+              <small class="text-muted">
+                Leave blank to auto-generate. This site will be reachable at
+                <strong>{{ form.domain ? form.domain : ('yoursite.' + platformDomain) }}</strong>
+              </small>
+            </b-col>
+            <b-col md="12" class="mb-2">
+              <label>Owner Email *</label>
+              <b-form-input type="email" v-model="form.owner_email" required/>
+            </b-col>
+            <b-col md="6" class="mb-2">
+              <label>Owner First Name</label>
+              <b-form-input v-model="form.owner_firstname"/>
+            </b-col>
+            <b-col md="6" class="mb-2">
+              <label>Owner Last Name</label>
+              <b-form-input v-model="form.owner_lastname"/>
+            </b-col>
+            <b-col md="12" class="mb-2">
+              <label>Owner Password *</label>
+              <b-form-input type="password" v-model="form.owner_password" required/>
+            </b-col>
+            <b-col md="12">
+              <b-button type="submit" variant="primary" :disabled="submitting">Create</b-button>
+            </b-col>
+          </b-row>
+        </b-form>
+      </b-modal>
+    </validation-observer>
+
+    <!-- Pick which user to impersonate (shown when a company has >1 user) -->
+    <b-modal hide-footer id="pickUser" :title="impCompany ? ('Impersonate a user — ' + impCompany.name) : 'Impersonate'">
+      <p class="text-muted mb-2">This site has multiple users. Choose which one to log in as:</p>
+      <b-list-group>
+        <b-list-group-item v-for="u in impUsers" :key="u.id"
+          class="d-flex justify-content-between align-items-center">
+          <div>
+            <strong>{{ (u.firstname || '') + ' ' + (u.lastname || '') }}</strong>
+            <b-badge class="ml-1" variant="light">{{ u.role || 'no role' }}</b-badge><br>
+            <small class="text-muted">{{ u.email }}</small>
+          </div>
+          <b-button size="sm" variant="primary" @click="doImpersonate(impCompany.id, u.id, impCompany.name)">
+            Impersonate
+          </b-button>
+        </b-list-group-item>
+      </b-list-group>
+    </b-modal>
+
+    <!-- Users & passwords: reset any user's password for a company -->
+    <b-modal hide-footer id="userPasswords" :title="pwCompany ? ('Users & passwords — ' + pwCompany.name) : 'Users & passwords'">
+      <div v-if="pwLoading" class="text-center text-muted py-3">Loading users…</div>
+      <div v-else-if="!pwUsers.length" class="text-center text-muted py-3">No users found for this site.</div>
+      <b-list-group v-else>
+        <b-list-group-item v-for="u in pwUsers" :key="u.id">
+          <div class="d-flex justify-content-between align-items-center">
+            <div>
+              <strong>{{ (u.firstname || '') + ' ' + (u.lastname || '') }}</strong>
+              <b-badge class="ml-1" variant="light">{{ u.role || 'no role' }}</b-badge><br>
+              <small class="text-muted">{{ u.email }}</small>
+            </div>
+            <b-button size="sm" variant="outline-primary" @click="pwExpanded = (pwExpanded === u.id ? null : u.id); pwValue = ''">
+              <i class="i-Key"></i> Reset password
+            </b-button>
+          </div>
+          <div v-if="pwExpanded === u.id" class="mt-2">
+            <b-input-group>
+              <b-form-input type="text" v-model="pwValue" placeholder="New password (min 6 chars)"
+                            @keydown.enter.native.prevent="submitUserPassword(u)"></b-form-input>
+              <b-input-group-append>
+                <b-button variant="primary" :disabled="pwSaving || (pwValue || '').length < 6" @click="submitUserPassword(u)">
+                  {{ pwSaving ? 'Saving…' : 'Save' }}
+                </b-button>
+              </b-input-group-append>
+            </b-input-group>
+            <small class="text-muted">The user can sign in with this new password right away (online). Offline desktop installs keep their old password until re-provisioned.</small>
+          </div>
+        </b-list-group-item>
+      </b-list-group>
+    </b-modal>
+
+    <!-- Change the super-admin's OWN password -->
+    <b-modal hide-footer id="ownPassword" title="Change my password">
+      <b-form-group label="Current password">
+        <b-form-input type="password" v-model="ownPw.current" placeholder="Current password" autocomplete="current-password"></b-form-input>
+      </b-form-group>
+      <b-form-group label="New password">
+        <b-form-input type="password" v-model="ownPw.next" placeholder="New password (min 6 chars)" autocomplete="new-password"
+                      @keydown.enter.native.prevent="submitOwnPassword"></b-form-input>
+      </b-form-group>
+      <div class="text-right">
+        <b-button variant="secondary" class="mr-2" @click="$bvModal.hide('ownPassword')">Cancel</b-button>
+        <b-button variant="primary" :disabled="ownPwSaving || !ownPw.current || (ownPw.next || '').length < 6" @click="submitOwnPassword">
+          {{ ownPwSaving ? 'Saving…' : 'Change password' }}
+        </b-button>
+      </div>
+    </b-modal>
+
+    <!-- Company detail / edit (click the company name) -->
+    <b-modal hide-footer id="companyDetail" size="lg"
+             :title="detail.name ? ('Site — ' + detail.name) : 'Site detail'">
+      <!-- read-only stats -->
+      <b-row class="mb-3 text-center">
+        <b-col><div class="text-muted small">Id</div><h5>{{ detail.id }}</h5></b-col>
+        <b-col><div class="text-muted small">Users</div><h5>{{ detail.users_count }}</h5></b-col>
+        <b-col><div class="text-muted small">Products</div><h5>{{ detail.products_count }}</h5></b-col>
+        <b-col><div class="text-muted small">Sales</div><h5>{{ detail.sales_count }}</h5></b-col>
+        <b-col><div class="text-muted small">Status</div>
+          <b-badge :variant="detail.is_active ? 'success' : 'danger'">{{ detail.is_active ? 'Active' : 'Suspended' }}</b-badge>
+        </b-col>
+      </b-row>
+      <hr>
+      <!-- current domain (read-only) -->
+      <b-alert show variant="light" class="d-flex justify-content-between align-items-center py-2 mb-3 border">
+        <span><i class="i-Globe text-primary mr-1"></i> <strong>Domain:</strong>
+          <span class="text-monospace">{{ detail.slug || 'site' }}</span>
+        </span>
+        <small class="text-muted">edit the domain below</small>
+      </b-alert>
+      <!-- editable fields -->
+      <b-form @submit.prevent="saveCompany">
+        <b-row>
+          <b-col md="6" class="mb-2"><label>Site Name *</label>
+            <b-form-input v-model="detail.name" required/></b-col>
+          <b-col md="6" class="mb-2"><label>Domain *</label>
+            <b-form-input v-model="detail.slug" required placeholder="e.g. mycompany.com or site.localhost"
+              @input="detail.slug = (detail.slug || '').toLowerCase().replace(/[^a-z0-9.-]/g,'')"/>
+            <small class="text-muted">Full domain: <strong>{{ detail.slug || 'site' }}</strong></small>
+          </b-col>
+          <b-col md="6" class="mb-2"><label>Email</label>
+            <b-form-input type="email" v-model="detail.email"/></b-col>
+          <b-col md="6" class="mb-2"><label>Phone</label>
+            <b-form-input v-model="detail.phone"/></b-col>
+          <b-col md="6" class="mb-2"><label>Country</label>
+            <b-form-input v-model="detail.country"/></b-col>
+        </b-row>
+        <div class="text-right mt-2">
+          <b-button variant="secondary" class="mr-2" @click="$bvModal.hide('companyDetail')">Close</b-button>
+          <b-button type="submit" variant="primary" :disabled="savingDetail">Save changes</b-button>
+        </div>
+      </b-form>
+
+      <hr>
+      <!-- Per-company feature access (enable/disable sidebar sections) -->
+      <div class="mt-2">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <h6 class="mb-0">Feature access</h6>
+          <small class="text-muted">Turn a section off to hide it from this site.</small>
+        </div>
+        <div v-if="loadingFeatures" class="text-muted small">Loading features…</div>
+        <b-row v-else>
+          <b-col md="6" v-for="f in features" :key="f.key" class="mb-1">
+            <b-form-checkbox v-model="f.enabled" switch>{{ f.label }}</b-form-checkbox>
+          </b-col>
+        </b-row>
+        <div class="text-right mt-2">
+          <b-button size="sm" variant="outline-primary" class="mr-2" @click="setAllFeatures(true)">Enable all</b-button>
+          <b-button size="sm" variant="outline-secondary" class="mr-2" @click="setAllFeatures(false)">Disable all</b-button>
+          <b-button size="sm" variant="primary" :disabled="savingFeatures || loadingFeatures" @click="saveFeatures">Save features</b-button>
+        </div>
+      </div>
+
+      <hr>
+      <!-- Custom domains: attach a customer's own domain to this company -->
+      <div class="mt-2">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <h6 class="mb-0">Custom domains</h6>
+          <small class="text-muted">Attach a customer's own domain; verify to activate tenant routing.</small>
+        </div>
+        <div v-if="loadingDomains" class="text-muted small">Loading domains…</div>
+        <table v-else-if="domains.length" class="table table-sm mb-2">
+          <thead><tr><th>Domain</th><th>Type</th><th>Status</th><th class="text-right">Actions</th></tr></thead>
+          <tbody>
+            <tr v-for="d in domains" :key="d.id">
+              <td class="align-middle text-monospace">{{ d.domain }}
+                <b-badge v-if="d.is_primary" variant="info">primary</b-badge></td>
+              <td class="align-middle">{{ d.type }}</td>
+              <td class="align-middle">
+                <b-badge :variant="d.verified_at ? 'success' : 'warning'">{{ d.verified_at ? 'verified' : 'pending' }}</b-badge>
+              </td>
+              <td class="text-right align-middle">
+                <b-button v-if="!d.verified_at" size="sm" variant="outline-success" class="mr-1" @click="verifyDomain(d)">Verify (DNS)</b-button>
+                <b-button v-if="!d.verified_at" size="sm" variant="outline-secondary" class="mr-1" @click="forceVerifyDomain(d)">Mark verified (dev)</b-button>
+                <b-button size="sm" variant="outline-danger" @click="deleteDomain(d)">Delete</b-button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <div v-else class="text-muted small mb-2">No custom domains yet.</div>
+
+        <b-input-group>
+          <b-form-input v-model="newDomain" placeholder="e.g. company1.com"
+            @input="newDomain = (newDomain || '').toLowerCase().replace(/[^a-z0-9.-]/g,'')"
+            @keydown.enter.prevent="addDomain"/>
+          <b-input-group-append>
+            <b-button variant="primary" :disabled="addingDomain || !newDomain" @click="addDomain">Add domain</b-button>
+          </b-input-group-append>
+        </b-input-group>
+
+        <div v-if="lastDns" class="mt-2 p-2 border rounded bg-light small">
+          <strong>DNS records to create for {{ lastDns.domain }}:</strong>
+          <div class="text-monospace">TXT&nbsp; @ → {{ lastDns.txt }}</div>
+          <div class="text-monospace">A&nbsp;&nbsp;&nbsp; @ → {{ lastDns.a }}</div>
+          <div class="text-muted">Point the domain's A record at your server, then click <em>Verify (DNS)</em>. (Locally, use <em>Mark verified (dev)</em>.)</div>
+        </div>
+      </div>
+
+      <hr>
+      <!-- Per-site + per-device license keys: one key activates on ONE computer; block to lock it. -->
+      <div class="mt-2">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <h6 class="mb-0">License keys <small class="text-muted">(one key = one computer)</small></h6>
+          <b-form-checkbox v-model="requireActivation" switch :disabled="savingRequireActivation"
+            @change="toggleRequireActivation">
+            Require activation
+          </b-form-checkbox>
+        </div>
+        <p class="text-muted small mb-2" v-if="!requireActivation">
+          Licensing is <strong>off</strong> for this site — installs run without a key. Turn it on, then
+          generate a key for each computer. Block a key to stop that computer's POS (takes effect when it's online).
+        </p>
+
+        <div v-if="loadingKeys" class="text-muted small">Loading keys…</div>
+        <template v-else>
+          <div class="mb-2 small text-muted" v-if="licenseKeys.length">
+            {{ keyCounts.total }} total · {{ keyCounts.active }} active · {{ keyCounts.unused }} unused ·
+            {{ keyCounts.blocked }} blocked
+          </div>
+          <table v-if="licenseKeys.length" class="table table-sm mb-2">
+            <thead><tr><th>Key</th><th>Status</th><th>Computer</th><th>Last seen</th><th class="text-right">Actions</th></tr></thead>
+            <tbody>
+              <tr v-for="k in licenseKeys" :key="k.id">
+                <td class="align-middle text-monospace">{{ k.key }}</td>
+                <td class="align-middle">
+                  <b-badge :variant="k.status==='active' ? 'success' : (k.status==='blocked' ? 'danger' : 'secondary')">{{ k.status }}</b-badge>
+                </td>
+                <td class="align-middle small">
+                  <span v-if="k.device_label">{{ k.device_label }}</span>
+                  <span v-else class="text-muted">—</span>
+                </td>
+                <td class="align-middle small">{{ k.last_seen_at || '—' }}</td>
+                <td class="text-right align-middle">
+                  <b-button size="sm" variant="outline-secondary" class="mr-1" @click="copyKey(k)" title="Copy key">Copy</b-button>
+                  <b-button v-if="k.status!=='blocked'" size="sm" variant="outline-danger" class="mr-1" @click="blockKey(k)">Block</b-button>
+                  <b-button v-else size="sm" variant="outline-success" class="mr-1" @click="unblockKey(k)">Unblock</b-button>
+                  <b-button size="sm" variant="outline-danger" @click="deleteKey(k)" title="Delete key">✕</b-button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <div v-else class="text-muted small mb-2">No keys generated yet.</div>
+
+          <b-input-group style="max-width: 320px;">
+            <b-form-input v-model.number="newKeyCount" type="number" min="1" max="50" style="max-width:90px;"/>
+            <b-input-group-append>
+              <b-button variant="primary" :disabled="generatingKeys" @click="generateKeys">Generate key(s)</b-button>
+            </b-input-group-append>
+          </b-input-group>
+        </template>
+      </div>
+
+      <hr>
+      <!-- Password for the desktop (offline .exe) install's own database. -->
+      <div class="mt-2">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <h6 class="mb-0">Desktop database password</h6>
+          <b-badge v-if="dbPw.set && dbPw.applied" variant="success">Applied on the shop</b-badge>
+          <b-badge v-else-if="dbPw.version > 0 && !dbPw.applied" variant="warning">Waiting for the shop</b-badge>
+          <b-badge v-else variant="secondary">No password</b-badge>
+        </div>
+        <p class="text-muted small mb-2">
+          Locks the database inside this site's desktop app so nobody can open it with a database tool.
+          The shop applies a change on its next sync (needs internet; the first time also one app restart).
+          The POS itself keeps working with no change for the cashier.
+        </p>
+        <div v-if="loadingDbPw" class="text-muted small">Loading…</div>
+        <template v-else>
+          <div v-if="dbPw.set" class="d-flex align-items-center mb-2">
+            <span class="text-monospace mr-2">{{ showDbPw ? dbPw.password : '••••••••••••••••' }}</span>
+            <b-button size="sm" variant="outline-secondary" class="mr-1" @click="showDbPw = !showDbPw">{{ showDbPw ? 'Hide' : 'Show' }}</b-button>
+            <b-button size="sm" variant="outline-secondary" @click="copyText(dbPw.password, 'Password copied')">Copy</b-button>
+          </div>
+          <div class="small text-muted mb-2" v-if="dbPw.applied_at">
+            Shop last reported version {{ dbPw.applied_version }} at {{ dbPw.applied_at }}
+          </div>
+          <b-input-group class="mb-2" style="max-width: 460px;">
+            <b-form-input v-model="dbPwInput" placeholder="12-64 letters and digits"
+              @input="dbPwInput = (dbPwInput || '').replace(/[^A-Za-z0-9]/g, '')"/>
+            <b-input-group-append>
+              <b-button variant="primary" :disabled="savingDbPw || dbPwInput.length < 12" @click="saveDbPw('set')">Set</b-button>
+            </b-input-group-append>
+          </b-input-group>
+          <b-button size="sm" variant="outline-primary" class="mr-2" :disabled="savingDbPw" @click="saveDbPw('generate')">Generate strong password</b-button>
+          <b-button v-if="dbPw.set" size="sm" variant="outline-danger" :disabled="savingDbPw" @click="saveDbPw('clear')">Remove password</b-button>
+        </template>
+      </div>
+    </b-modal>
+  </div>
+</template>
+
+<script>
+import axios from "axios";
+
+export default {
+  data() {
+    return {
+      isLoading: true,
+      submitting: false,
+      companies: [],
+      totalRows: 0,
+      impUsers: [],
+      impCompany: null,
+      // Password reset (super-admin): reset any company user's password + change own.
+      pwCompany: null,     // company whose users are open in the passwords modal
+      pwUsers: [],
+      pwLoading: false,
+      pwExpanded: null,    // user id whose reset-password input is open
+      pwValue: '',
+      pwSaving: false,
+      ownPw: { current: '', next: '' },
+      ownPwSaving: false,
+      detail: {},          // company being viewed/edited
+      savingDetail: false,
+      features: [],        // [{key,label,enabled}] for the open company
+      loadingFeatures: false,
+      savingFeatures: false,
+      // custom domains for the open company
+      domains: [],
+      loadingDomains: false,
+      newDomain: "",
+      addingDomain: false,
+      lastDns: null,       // DNS records to show after adding a domain
+      // per-site + per-device license keys for the open company
+      licenseKeys: [],
+      keyCounts: { total: 0, active: 0, unused: 0, blocked: 0 },
+      requireActivation: false,
+      savingRequireActivation: false,
+      loadingKeys: false,
+      generatingKeys: false,
+      newKeyCount: 1,
+      // desktop install's database password for the open company
+      dbPw: { set: false, password: null, version: 0, applied: true, applied_version: null, applied_at: null },
+      loadingDbPw: false,
+      savingDbPw: false,
+      showDbPw: false,
+      dbPwInput: "",
+      platformDomain: "eliteposapp.com",   // suffix for subdomains (from PLATFORM_DOMAIN); overwritten by the API
+      form: {
+        company_name: "", owner_email: "", owner_firstname: "", owner_lastname: "", owner_password: "", domain: "",
+      },
+      columns: [
+        { label: "Id", field: "id" },
+        { label: "Name", field: "name" },
+        { label: "Slug", field: "slug" },
+        { label: "Users", field: "users_count" },
+        { label: "Products", field: "products_count" },
+        { label: "Sales", field: "sales_count" },
+        { label: "Status", field: "is_active" },
+        { label: "Offline", field: "offline_enabled", sortable: false },
+        { label: "Currency", field: "currency_symbol", sortable: false },
+        { label: "Customer Link", field: "primary_domain", sortable: false },
+        { label: "Actions", field: "actions", sortable: false },
+      ],
+      currencyOptions: [
+        { value: "PKR", text: "PKR" },
+        { value: "USD", text: "$ (USD)" },
+      ],
+      // Install / Download modal state
+      installRow: null,
+      phoneRow: null,    // "Connect a phone" modal — which site's scanner link to show
+      pairingToken: "",  // one-time pairing token (raw) for the current phoneRow; shown as a QR
+      pairingExpiresMin: 0,
+      pairingBusy: false,
+      pairedDevices: [], // phones paired to the current phoneRow (Phase 4 manage/revoke)
+      devicesBusy: false,
+      pwaInstallable: false,
+      desktopBusy: {},   // per-company spinner on the Actions download icon
+      // Desktop install — ONE single-file installer per site (engine + data in one .exe)
+      desktopRow: null,
+      full: { state: "not_built", size_mb: null, at: null },
+      fullBusy: false,
+      nowTs: Date.now(),   // ticks every 1s while a build runs → live elapsed timer
+      // Permanent-delete (hard purge) modal state
+      purgeRow: null,
+      purgeConfirm: "",
+      purgeBusy: false,
+    };
+  },
+  computed: {
+    fullLabel() {
+      return { ready: "Ready", building: "Building…", error: "Failed", windows_only: "Build on Windows", not_built: "Not built" }[this.full.state] || "";
+    },
+    // Live mm:ss elapsed since the build started (counts up during the ~12 min compile).
+    fullElapsed() {
+      if (!this.full || this.full.state !== "building" || !this.full.at) return "";
+      const secs = Math.max(0, Math.floor((this.nowTs - Date.parse(this.full.at)) / 1000));
+      const m = Math.floor(secs / 60), s = secs % 60;
+      return m + "m " + (s < 10 ? "0" + s : s) + "s";
+    },
+    installUrl() {
+      return this.installRow && this.installRow.primary_domain
+        ? "https://" + this.installRow.primary_domain : "";
+    },
+    // Phone scanner link = the site's domain + the slim scanner route (/m).
+    phoneUrl() {
+      return this.phoneRow && this.phoneRow.primary_domain
+        ? "https://" + this.phoneRow.primary_domain + "/m" : "";
+    },
+    // Pairing QR = the scanner link with the one-time token in the fragment (#p=…). The fragment
+    // is never sent to the server; the phone reads it client-side and POSTs it over HTTPS.
+    pairingUrl() {
+      return this.pairingToken && this.phoneUrl
+        ? this.phoneUrl + "#p=" + this.pairingToken : "";
+    },
+    // QR of the install link (rendered on demand; the super-admin is online when installing).
+    qrImageUrl() {
+      return this.installUrl
+        ? "https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=4&data=" +
+            encodeURIComponent(this.installUrl)
+        : "";
+    },
+  },
+  methods: {
+    // Copy the customer's full https link to the clipboard (one-click to hand over).
+    copyLink(domain) {
+      const url = "https://" + domain;
+      const done = () => this.$bvToast.toast(url, {
+        title: "Customer link copied", variant: "success", solid: true, autoHideDelay: 2500,
+      });
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(done).catch(() => this.copyLinkFallback(url, done));
+      } else {
+        this.copyLinkFallback(url, done);
+      }
+    },
+    copyLinkFallback(text, done) {
+      try {
+        const el = document.createElement("textarea");
+        el.value = text; el.setAttribute("readonly", "");
+        el.style.position = "absolute"; el.style.left = "-9999px";
+        document.body.appendChild(el); el.select();
+        document.execCommand("copy"); document.body.removeChild(el);
+        done();
+      } catch (e) {
+        this.$bvToast.toast(text, { title: "Copy this link", variant: "info", solid: true });
+      }
+    },
+    // --- Install / Download the POS app (super-admin only) ---
+    // Only sites with a REAL domain link (a hostname containing a dot, e.g. name.techsolsint.com)
+    // can be installed. Hides the button for junk/placeholder links like "httplocalhost8890",
+    // bare labels, and sites that have no subdomain created yet.
+    isInstallable(row) {
+      const d = row && row.primary_domain ? String(row.primary_domain).trim() : "";
+      return d.indexOf(".") > 0 && !/\s/.test(d);
+    },
+    openInstall(row) {
+      this.installRow = row;
+      this.$bvModal.show("installModal");
+    },
+    // Connect a phone: show the slim scanner's install link + offline QR for this site.
+    openPhone(row) {
+      this.phoneRow = row;
+      this.pairingToken = "";   // start fresh — pairing codes are one-time + short-lived
+      this.pairedDevices = [];
+      this.loadPairedDevices(row.id);
+      this.$bvModal.show("phoneModal");
+    },
+    // Phase 4: list + revoke the phones paired to this site.
+    fmtSeen(ts) {
+      if (!ts) return "—";
+      try { return new Date(ts).toLocaleString(); } catch (e) { return ts; }
+    },
+    loadPairedDevices(id) {
+      this.devicesBusy = true;
+      axios.get("super-admin/companies/" + id + "/mobile-devices")
+        .then(({ data }) => { this.pairedDevices = (data && data.devices) || []; })
+        .catch(() => { this.pairedDevices = []; })
+        .then(() => { this.devicesBusy = false; });
+    },
+    revokeDevice(deviceId) {
+      if (!this.phoneRow) return;
+      this.devicesBusy = true;
+      axios.post("super-admin/companies/" + this.phoneRow.id + "/mobile-devices/" + deviceId + "/revoke")
+        .then(() => {
+          this.$bvToast.toast("Phone unpaired.", { title: "Paired phones", variant: "success", solid: true });
+          this.loadPairedDevices(this.phoneRow.id);
+        })
+        .catch(() => {
+          this.$bvToast.toast("Could not revoke this phone.", { title: "Paired phones", variant: "warning", solid: true });
+          this.devicesBusy = false;
+        });
+    },
+    // Mint a one-time pairing token for this site (plan Phase 2). Shown as a QR the phone scans to
+    // log in. Regenerable because each token is single-use and expires in minutes.
+    generatePairing() {
+      if (!this.phoneRow) return;
+      this.pairingBusy = true;
+      axios.post("super-admin/companies/" + this.phoneRow.id + "/pairing-token")
+        .then(({ data }) => {
+          this.pairingToken = data.token;
+          this.pairingExpiresMin = data.ttl_minutes || 10;
+        })
+        .catch(() => this.$bvToast.toast("Could not create a pairing code. Please try again.",
+          { title: "Connect a phone", variant: "warning", solid: true }))
+        .then(() => { this.pairingBusy = false; });
+    },
+    // Copy arbitrary text (e.g. the phone link) to the clipboard, with a graceful fallback.
+    copyText(text) {
+      if (!text) return;
+      const done = () => this.$bvToast.toast(text, {
+        title: "Link copied", variant: "success", solid: true, autoHideDelay: 2500,
+      });
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done).catch(() => this.copyLinkFallback(text, done));
+      } else {
+        this.copyLinkFallback(text, done);
+      }
+    },
+    // Desktop POS = ONE single-file installer per site (engine + that site's data in one .exe).
+    // The shop installs the one file on a PC that may never have internet after setup; it then
+    // runs fully offline on its bundled database, opens ONLY this site, and syncs when online.
+    openDesktopInstall(row) {
+      this.desktopRow = row;
+      this.full = { state: "not_built", size_mb: null, at: null };
+      this.$bvModal.show("desktopModal");
+      this.refreshFullStatus(row.id);
+      this.startFullPoll();   // auto-refresh so "Building…" flips to "Download" by itself
+    },
+    refreshFullStatus(id) {
+      return axios.get("super-admin/companies/" + id + "/desktop/full/status")
+        .then(({ data }) => { if (data) this.full = data; return data; }).catch(() => null);
+    },
+    // Poll the installer status while the modal is open so "Building…" flips to "Download" on
+    // its own, and tick a 1s clock so the elapsed timer counts up live during the ~12 min build.
+    startFullPoll() {
+      this.stopFullPoll();
+      this._fullTick = setInterval(() => { this.nowTs = Date.now(); }, 1000);
+      this._fullPoll = setInterval(() => {
+        if (!this.desktopRow) { this.stopFullPoll(); return; }
+        this.refreshFullStatus(this.desktopRow.id);
+      }, 5000);
+    },
+    stopFullPoll() {
+      if (this._fullPoll) { clearInterval(this._fullPoll); this._fullPoll = null; }
+      if (this._fullTick) { clearInterval(this._fullTick); this._fullTick = null; }
+    },
+    // The one button: download if ready, else kick off the ~12 min build (background).
+    fullAction() {
+      if (!this.desktopRow || this.fullBusy) return;
+      const id = this.desktopRow.id;
+      this.fullBusy = true;
+      axios.get("super-admin/companies/" + id + "/desktop/full/link")
+        .then(({ data }) => {
+          if (data && data.ready && data.url) {
+            this.$bvToast.toast("Installer download starting (" + (data.size_mb || "~200") + " MB). Keep this tab open until it finishes.",
+              { title: "Desktop installer", variant: "success", solid: true });
+            window.location.href = data.url;
+            return;
+          }
+          if (data && data.state === "building") {
+            this.$bvToast.toast("The installer is still building — it'll become downloadable automatically.",
+              { title: "Desktop installer", variant: "info", solid: true });
+            return;
+          }
+          if (data && data.state === "windows_only") {
+            // Linux cloud can't compile a Windows .exe — surface the guidance, don't fake a build.
+            this.full = Object.assign({}, this.full, data);
+            return;
+          }
+          return axios.post("super-admin/companies/" + id + "/desktop/full/build").then(({ data: b }) => {
+            if (b && b.state === "windows_only") { this.full = Object.assign({}, this.full, b); return; }
+            this.full = Object.assign({}, this.full, { state: "building", at: new Date().toISOString() });
+            this.$bvToast.toast("Building this site's installer now — about 12 minutes. It'll become downloadable automatically.",
+              { title: "Desktop installer", variant: "info", solid: true });
+            this.startFullPoll();
+          });
+        })
+        .catch(() => this.$bvToast.toast("Could not start the installer. Please try again.",
+          { title: "Desktop installer", variant: "warning", solid: true }))
+        .then(() => { this.fullBusy = false; });
+    },
+    // Force a fresh rebuild with the latest site data / app version (~12 min; auto-updates live).
+    regenerateFull() {
+      if (!this.desktopRow || this.fullBusy) return;
+      const id = this.desktopRow.id;
+      this.fullBusy = true;
+      axios.post("super-admin/companies/" + id + "/desktop/full/build", null, { params: { force: 1 } })
+        .then(() => {
+          this.full = Object.assign({}, this.full, { state: "building", at: new Date().toISOString() });
+          this.$bvToast.toast("Rebuilding this site's installer with the latest data — about 12 minutes.",
+            { title: "Desktop installer", variant: "info", solid: true });
+          this.startFullPoll();
+        })
+        .catch(() => this.$bvToast.toast("Could not start the rebuild. Please try again.",
+          { title: "Desktop installer", variant: "warning", solid: true }))
+        .then(() => { this.fullBusy = false; });
+    },
+    installHere() {
+      const dp = window.__deferredInstallPrompt;
+      if (dp && dp.prompt) {
+        dp.prompt();
+        (dp.userChoice || Promise.resolve()).catch(() => {}).finally(() => {
+          window.__deferredInstallPrompt = null; this.pwaInstallable = false;
+        });
+      } else {
+        this.$bvToast.toast(
+          "Open the install link on the device you want to install on, then use the browser's Install option.",
+          { title: "Install", variant: "info", solid: true }
+        );
+      }
+    },
+    getCompanies() {
+      this.isLoading = true;
+      axios.get("super-admin/companies").then(({ data }) => {
+        this.companies = data.companies;
+        this.totalRows = data.companies.length;
+        if (data.platform_domain) this.platformDomain = data.platform_domain;
+        this.isLoading = false;
+      }).catch(() => { this.isLoading = false; });
+    },
+    openCreate() {
+      this.form = { company_name: "", owner_email: "", owner_firstname: "", owner_lastname: "", owner_password: "", domain: "" };
+      this.$bvModal.show("createCompany");
+    },
+    openDetail(row) {
+      // seed from the row, then refresh from the server for the latest values
+      this.detail = { ...row };
+      this.$bvModal.show("companyDetail");
+      axios.get(`super-admin/companies/${row.id}/detail`).then(({ data }) => {
+        this.detail = { ...this.detail, ...data.company, primary_domain: data.primary_domain };
+        if (data.platform_domain) this.platformDomain = data.platform_domain;
+      }).catch(() => {});
+      this.loadFeatures(row.id);
+      this.loadDomains(row.id);
+      this.loadLicenseKeys(row.id);
+      this.loadDbPw(row.id);
+    },
+    // ---------- desktop install database password ----------
+    loadDbPw(id) {
+      this.loadingDbPw = true;
+      this.showDbPw = false;
+      this.dbPwInput = "";
+      axios.get(`super-admin/companies/${id}/desktop-db-password`).then(({ data }) => {
+        this.dbPw = data;
+        this.loadingDbPw = false;
+      }).catch((e) => {
+        this.loadingDbPw = false;
+        if (e.response && e.response.status === 422) this.makeToast("warning", e.response.data.message);
+      });
+    },
+    saveDbPw(action) {
+      this.savingDbPw = true;
+      const body = action === "set" ? { action, password: this.dbPwInput } : { action };
+      axios.post(`super-admin/companies/${this.detail.id}/desktop-db-password`, body)
+        .then(({ data }) => {
+          this.savingDbPw = false;
+          this.dbPw = data;
+          this.dbPwInput = "";
+          this.showDbPw = action !== "clear";
+          this.makeToast(action === "clear" ? "warning" : "success", data.message);
+        })
+        .catch((e) => {
+          this.savingDbPw = false;
+          this.makeToast("danger", (e.response && e.response.data && e.response.data.message) || "Could not save the password.");
+        });
+    },
+    copyText(text, message) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => this.makeToast("success", message)).catch(() => this.makeToast("info", text));
+      } else {
+        this.makeToast("info", text);
+      }
+    },
+    // ---------- per-site + per-device license keys ----------
+    loadLicenseKeys(id) {
+      this.loadingKeys = true;
+      this.licenseKeys = [];
+      axios.get(`super-admin/companies/${id}/license-keys`).then(({ data }) => {
+        this.licenseKeys = data.keys || [];
+        this.keyCounts = data.counts || { total: 0, active: 0, unused: 0, blocked: 0 };
+        this.requireActivation = !!data.require_activation;
+        this.loadingKeys = false;
+      }).catch((e) => {
+        this.loadingKeys = false;
+        // 422 = migration not run on this DB yet; stay quiet other than a soft note.
+        if (e.response && e.response.status === 422) this.makeToast("warning", e.response.data.message);
+      });
+    },
+    toggleRequireActivation(val) {
+      this.savingRequireActivation = true;
+      axios.post(`super-admin/companies/${this.detail.id}/require-activation`, { require_activation: val ? 1 : 0 })
+        .then(({ data }) => { this.savingRequireActivation = false; this.makeToast(val ? "success" : "warning", data.message); })
+        .catch((e) => {
+          this.savingRequireActivation = false;
+          this.requireActivation = !val; // revert the switch
+          this.makeToast("danger", (e.response && e.response.data && e.response.data.message) || "Could not update licensing.");
+        });
+    },
+    generateKeys() {
+      this.generatingKeys = true;
+      const count = Math.max(1, Math.min(parseInt(this.newKeyCount, 10) || 1, 50));
+      axios.post(`super-admin/companies/${this.detail.id}/license-keys`, { count })
+        .then(({ data }) => { this.generatingKeys = false; this.makeToast("success", data.message); this.loadLicenseKeys(this.detail.id); })
+        .catch((e) => { this.generatingKeys = false; this.makeToast("danger", (e.response && e.response.data && e.response.data.message) || "Could not generate keys."); });
+    },
+    blockKey(k) {
+      axios.post(`super-admin/companies/${this.detail.id}/license-keys/${k.id}/block`)
+        .then(({ data }) => { this.makeToast("warning", data.message); this.loadLicenseKeys(this.detail.id); })
+        .catch(() => this.makeToast("danger", "Could not block the key."));
+    },
+    unblockKey(k) {
+      axios.post(`super-admin/companies/${this.detail.id}/license-keys/${k.id}/unblock`)
+        .then(({ data }) => { this.makeToast("success", data.message); this.loadLicenseKeys(this.detail.id); })
+        .catch(() => this.makeToast("danger", "Could not unblock the key."));
+    },
+    deleteKey(k) {
+      axios.delete(`super-admin/companies/${this.detail.id}/license-keys/${k.id}`)
+        .then(({ data }) => { this.makeToast("info", data.message); this.loadLicenseKeys(this.detail.id); })
+        .catch(() => this.makeToast("danger", "Could not delete the key."));
+    },
+    copyKey(k) {
+      const done = () => this.makeToast("success", "Key copied: " + k.key);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(k.key).then(done).catch(() => this.makeToast("info", k.key));
+      } else {
+        this.makeToast("info", k.key);
+      }
+    },
+    // ---------- custom domains ----------
+    loadDomains(id) {
+      this.loadingDomains = true;
+      this.domains = [];
+      this.lastDns = null;
+      axios.get(`super-admin/companies/${id}/domains`).then(({ data }) => {
+        this.domains = data.domains || [];
+        this.loadingDomains = false;
+      }).catch(() => { this.loadingDomains = false; });
+    },
+    addDomain() {
+      if (!this.newDomain) return;
+      this.addingDomain = true;
+      axios.post(`super-admin/companies/${this.detail.id}/domains`, { domain: this.newDomain })
+        .then(({ data }) => {
+          this.addingDomain = false;
+          this.newDomain = "";
+          const dns = data.dns_instructions || {};
+          this.lastDns = { domain: data.domain.domain, txt: (dns.TXT || {}).value, a: (dns.A || {}).value };
+          this.makeToast("success", data.message);
+          this.loadDomains(this.detail.id);
+        })
+        .catch((e) => {
+          this.addingDomain = false;
+          this.makeToast("danger", (e.response && e.response.data && (e.response.data.message || (e.response.data.errors && e.response.data.errors.domain && e.response.data.errors.domain[0]))) || "Could not add domain");
+        });
+    },
+    verifyDomain(d) {
+      axios.post(`super-admin/companies/${this.detail.id}/domains/${d.id}/verify`)
+        .then(({ data }) => { this.makeToast("success", data.message); this.loadDomains(this.detail.id); })
+        .catch((e) => this.makeToast("warning", (e.response && e.response.data && e.response.data.message) || "Verification failed"));
+    },
+    forceVerifyDomain(d) {
+      axios.post(`super-admin/companies/${this.detail.id}/domains/${d.id}/force-verify`)
+        .then(({ data }) => { this.makeToast("success", data.message); this.loadDomains(this.detail.id); })
+        .catch((e) => this.makeToast("danger", (e.response && e.response.data && e.response.data.message) || "Failed"));
+    },
+    deleteDomain(d) {
+      axios.delete(`super-admin/companies/${this.detail.id}/domains/${d.id}`)
+        .then(({ data }) => { this.makeToast("info", data.message); this.loadDomains(this.detail.id); })
+        .catch(() => this.makeToast("danger", "Could not remove domain"));
+    },
+    loadFeatures(id) {
+      this.loadingFeatures = true;
+      this.features = [];
+      axios.get(`super-admin/companies/${id}/features`).then(({ data }) => {
+        this.features = data.features || [];
+        this.loadingFeatures = false;
+      }).catch(() => { this.loadingFeatures = false; });
+    },
+    setAllFeatures(val) {
+      this.features = this.features.map((f) => ({ ...f, enabled: val }));
+    },
+    saveFeatures() {
+      this.savingFeatures = true;
+      const disabled = this.features.filter((f) => !f.enabled).map((f) => f.key);
+      axios.put(`super-admin/companies/${this.detail.id}/features`, { disabled }).then(() => {
+        this.savingFeatures = false;
+        this.makeToast("success", "Feature access updated");
+      }).catch((e) => {
+        this.savingFeatures = false;
+        this.makeToast("danger", e.response?.data?.message || "Update failed");
+      });
+    },
+    saveCompany() {
+      this.savingDetail = true;
+      axios.put(`super-admin/companies/${this.detail.id}`, {
+        name: this.detail.name,
+        slug: this.detail.slug,
+        email: this.detail.email,
+        phone: this.detail.phone,
+        country: this.detail.country,
+      }).then(() => {
+        this.savingDetail = false;
+        this.$bvModal.hide("companyDetail");
+        this.makeToast("success", "Site updated");
+        this.getCompanies();
+      }).catch((e) => {
+        this.savingDetail = false;
+        this.makeToast("danger", this.apiError(e, "Update failed"));
+      });
+    },
+    // Pull a human-readable message out of an API error. The global axios interceptor
+    // (main.js) rejects with `error.response.data` for HTTP errors — i.e. the object
+    // { message, errors } — or with a plain string for network failures. So we look at
+    // the validation `errors` first (the specific field message, e.g. "The owner password
+    // must be at least 8 characters."), then `message`, then a defensive raw-axios path.
+    apiError(e, fallback) {
+      if (typeof e === "string") return e || fallback;
+      if (e && e.errors && typeof e.errors === "object") {
+        const first = Object.values(e.errors)[0];
+        if (Array.isArray(first) && first.length) return first[0];
+      }
+      if (e && e.message) return e.message;
+      const d = e && e.response && e.response.data;
+      if (d) {
+        if (d.errors) {
+          const f = Object.values(d.errors)[0];
+          if (Array.isArray(f) && f.length) return f[0];
+        }
+        if (d.message) return d.message;
+      }
+      return fallback;
+    },
+    createCompany() {
+      this.submitting = true;
+      // send the typed full domain as `slug` (blank -> backend auto-generates).
+      // The backend validates/normalizes authoritatively; this is only convenience.
+      const payload = { ...this.form };
+      payload.slug = (this.form.domain || "").trim();
+      delete payload.domain;
+      axios.post("super-admin/companies", payload).then(() => {
+        this.submitting = false;
+        this.$bvModal.hide("createCompany");
+        this.makeToast("success", "Site created — its desktop installer is being generated automatically.");
+        this.getCompanies();
+      }).catch((e) => {
+        this.submitting = false;
+        this.makeToast("danger", this.apiError(e, "Create failed"));
+      });
+    },
+    suspend(row) {
+      axios.post(`super-admin/companies/${row.id}/suspend`).then(() => {
+        this.makeToast("warning", `${row.name} suspended`); this.getCompanies();
+      });
+    },
+    toggleOffline(row, val) {
+      const enabled = val ? 1 : 0;
+      axios.post(`super-admin/companies/${row.id}/offline`, { offline_enabled: enabled }).then(() => {
+        row.offline_enabled = enabled;
+        this.makeToast(enabled ? "success" : "warning", `Offline mode ${enabled ? "enabled" : "disabled"} for ${row.name}`);
+      }).catch((e) => {
+        this.makeToast("danger", (e.response && e.response.data && e.response.data.message) || "Could not update offline setting");
+        this.getCompanies();   // revert the switch to the server's truth
+      });
+    },
+    activate(row) {
+      axios.post(`super-admin/companies/${row.id}/activate`).then(() => {
+        this.makeToast("success", `${row.name} activated`); this.getCompanies();
+      });
+    },
+    // Map the stored currency symbol back to the dropdown's canonical key.
+    currencyKey(symbol) {
+      return symbol === "$" ? "USD" : (symbol === "PKR" ? "PKR" : null);
+    },
+    // Super-admin sets a tenant's selling currency ($ / PKR). Takes effect for the
+    // tenant on their next login (the POS reads the symbol from the user session).
+    setCurrency(row, val) {
+      axios.put(`super-admin/companies/${row.id}/currency`, { currency: val }).then(({ data }) => {
+        row.currency_symbol = data.currency.symbol;
+        this.makeToast("success", data.message);
+      }).catch((e) => {
+        this.makeToast("danger", (e.response && e.response.data && e.response.data.message) || "Could not update currency");
+        this.getCompanies();   // revert to server truth
+      });
+    },
+    impersonate(row) {
+      this.impCompany = row;
+      // ALWAYS show the user list so the super-admin can pick which user to log in as.
+      axios.get(`super-admin/companies/${row.id}/users`).then(({ data }) => {
+        this.impUsers = data.users || [];
+        this.$bvModal.show("pickUser");
+      }).catch((e) => this.makeToast("danger", e.response?.data?.message || "Could not load users"));
+    },
+    // ---- Password resets (super-admin) ----
+    // Open the Users & passwords modal for a company and load its users.
+    openUserPasswords(row) {
+      this.pwCompany = row;
+      this.pwUsers = [];
+      this.pwExpanded = null;
+      this.pwValue = '';
+      this.pwLoading = true;
+      this.$bvModal.show("userPasswords");
+      axios.get(`super-admin/companies/${row.id}/users`).then(({ data }) => {
+        this.pwUsers = data.users || [];
+        this.pwLoading = false;
+      }).catch((e) => {
+        this.pwLoading = false;
+        this.makeToast("danger", (e.response && e.response.data && e.response.data.message) || "Could not load users");
+      });
+    },
+    // Reset a specific company user's password.
+    submitUserPassword(u) {
+      if ((this.pwValue || '').length < 6) { this.makeToast("warning", "Password must be at least 6 characters."); return; }
+      this.pwSaving = true;
+      axios.post(`super-admin/companies/${this.pwCompany.id}/users/${u.id}/reset-password`, { new_password: this.pwValue })
+        .then(({ data }) => {
+          this.pwSaving = false;
+          this.pwExpanded = null;
+          this.pwValue = '';
+          this.makeToast("success", (data && data.message) || "Password reset.");
+        }).catch((e) => {
+          this.pwSaving = false;
+          this.makeToast("danger", (e.response && e.response.data && e.response.data.message) || "Could not reset password");
+        });
+    },
+    // Open the "change my password" modal for the super-admin.
+    openOwnPassword() {
+      this.ownPw = { current: '', next: '' };
+      this.$bvModal.show("ownPassword");
+    },
+    submitOwnPassword() {
+      if (!this.ownPw.current || (this.ownPw.next || '').length < 6) {
+        this.makeToast("warning", "Enter your current password and a new one (min 6 chars).");
+        return;
+      }
+      this.ownPwSaving = true;
+      axios.post("super-admin/reset-own-password", { current_password: this.ownPw.current, new_password: this.ownPw.next })
+        .then(({ data }) => {
+          this.ownPwSaving = false;
+          this.$bvModal.hide("ownPassword");
+          this.makeToast("success", (data && data.message) || "Your password has been changed.");
+        }).catch((e) => {
+          this.ownPwSaving = false;
+          this.makeToast("danger", (e.response && e.response.data && e.response.data.message) || "Could not change password");
+        });
+    },
+    doImpersonate(companyId, userId, companyName) {
+      // web-pipeline route (baseURL:'' so it is NOT under /api) — seamless switch
+      axios.post(`/super-admin/impersonate/${companyId}`, { user_id: userId }, { baseURL: '' }).then(() => {
+        localStorage.setItem("impersonating_company", companyName);
+        this.$bvModal.hide("pickUser");
+        this.makeToast("success", `Now impersonating ${companyName}`);
+        window.location.href = "/app/dashboard";
+      }).catch((e) => this.makeToast("danger", e.response?.data?.message || "Impersonate failed"));
+    },
+    remove(row) {
+      if (!confirm(`Delete site "${row.name}"? Its data is retained but hidden.`)) return;
+      axios.delete(`super-admin/companies/${row.id}`).then(() => {
+        this.makeToast("danger", `${row.name} deleted`); this.getCompanies();
+      });
+    },
+    // Permanent (hard) delete — opens the typed-name danger modal.
+    openPurge(row) {
+      this.purgeRow = row;
+      this.purgeConfirm = "";
+      this.$bvModal.show("purgeModal");
+    },
+    confirmPurge() {
+      if (!this.purgeRow || this.purgeConfirm !== this.purgeRow.name || this.purgeBusy) return;
+      const row = this.purgeRow;
+      this.purgeBusy = true;
+      axios
+        .delete(`super-admin/companies/${row.id}`, {
+          params: { mode: "hard" },
+          data: { confirm: this.purgeConfirm },
+        })
+        .then(({ data }) => {
+          this.$bvModal.hide("purgeModal");
+          this.makeToast("danger",
+            (data && data.message) || `${row.name} permanently deleted`);
+          this.getCompanies();
+        })
+        .catch((e) => {
+          const serverMsg = e && e.response && e.response.data && e.response.data.message;
+          this.makeToast(
+            "danger",
+            serverMsg
+              ? `Permanent delete failed: ${serverMsg}`
+              : "Permanent delete failed — no response from the server. Check your connection and try again."
+          );
+        })
+        .then(() => { this.purgeBusy = false; });
+    },
+    makeToast(variant, msg) {
+      this.$bvToast.toast(msg, { variant, solid: true, title: "Super Admin" });
+    },
+  },
+  mounted() {
+    this.getCompanies();
+    // reflect whether the browser can install the PWA on THIS device (for the "Install now" button)
+    this.pwaInstallable = !!window.__deferredInstallPrompt;
+    this._onInstallable = () => { this.pwaInstallable = true; };
+    this._onInstalled = () => { this.pwaInstallable = false; };
+    window.addEventListener("pwa-installable", this._onInstallable);
+    window.addEventListener("pwa-installed", this._onInstalled);
+  },
+  beforeDestroy() {
+    window.removeEventListener("pwa-installable", this._onInstallable);
+    window.removeEventListener("pwa-installed", this._onInstalled);
+    this.stopFullPoll();
+  },
+};
+</script>

@@ -1,0 +1,48 @@
+# Elite POS — Caddy reverse proxy with ON-DEMAND TLS (Phase 5, §9.4 / §9.6)
+#
+# This is the RECOMMENDED production setup: Caddy sits in front of PHP and fetches
+# a TLS certificate automatically the first time any verified domain is hit — no
+# per-domain config, no certbot cron, zero-ops custom domains.
+#
+# With this, set SSL_MODE=proxy in .env so IssueSslCertificateJob just marks 'issued'.
+#
+# Run: caddy run --config Caddyfile
+
+{
+    # On-demand TLS: only issue certs for hosts our app confirms it owns.
+    on_demand_tls {
+        # Caddy calls this endpoint before issuing a cert for an unknown host.
+        # Return 200 only if the host is a VERIFIED company_domains row.
+        ask http://127.0.0.1:8890/api/tls/allow
+        interval 2m
+        burst    5
+    }
+}
+
+# Your own wildcard subdomains — one cert covers every tenant subdomain.
+*.eliteposapp.com, eliteposapp.com {
+    reverse_proxy 127.0.0.1:8890   # or php-fpm / the app server
+    tls {
+        on_demand
+    }
+}
+
+# Client custom domains — matched by on-demand TLS via the `ask` endpoint above.
+https:// {
+    reverse_proxy 127.0.0.1:8890
+    tls {
+        on_demand
+    }
+}
+
+# ---------------------------------------------------------------------------
+# Companion endpoint to add to routes/api.php for the `ask` check above:
+#
+#   Route::get('/tls/allow', function (\Illuminate\Http\Request $r) {
+#       $host = strtolower($r->query('domain', ''));
+#       $ok = \App\Models\CompanyDomain::whereNotNull('verified_at')
+#               ->where('domain', $host)->exists();
+#       abort_unless($ok, 404);
+#       return response('ok', 200);
+#   });
+# ---------------------------------------------------------------------------

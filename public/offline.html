@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="csrf-token" content="" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+    <link rel="icon" href="/images/favicon.ico" />
+    <link rel="manifest" href="/manifest.json" />
+    <meta name="theme-color" content="#7c4dff" />
+    <link rel="apple-touch-icon" href="/images/logo.png" />
+    <link rel="stylesheet" href="/css/master.css" />
+    <title>Elite Hardware & Electric Store</title>
+  </head>
+  <body class="text-left">
+    <!-- Static offline entry point. The server cannot render the normal shell without the
+         database (auth:web + settings), so when the server is down/unreachable the service
+         worker serves THIS page. It boots the SPA with no server dependency: config comes
+         from localStorage (cached when online), auth hydrates from the cached session
+         (store/modules/auth.js), and Quick Sale loads its cached data. -->
+    <div class="loading_wrap" id="loading_wrap">
+      <div class="loader_logo">
+        <img src="/images/logo.png" alt="logo" />
+      </div>
+      <div class="loading"></div>
+    </div>
+    <div id="app"></div>
+
+    <script>
+      // Module config cached by main.js while online; safe defaults offline.
+      try {
+        window.config = JSON.parse(localStorage.getItem("elite_config") || "null") ||
+          { ModulesEnabled: [], ModulesInstalled: [] };
+      } catch (e) {
+        window.config = { ModulesEnabled: [], ModulesInstalled: [] };
+      }
+    </script>
+    <script src="/js/main.min.js"></script>
+
+    <script>
+      // FAILSAFE: the SPA normally takes over within a second. If something keeps it from
+      // booting (e.g. an unrecoverable offline hang), NEVER leave the user staring at the
+      // spinning logo — after 8s show a minimal Retry / Open POS panel so they can act.
+      (function () {
+        setTimeout(function () {
+          var lw = document.getElementById("loading_wrap");
+          if (!lw || lw.style.display === "none") return; // app already booted (afterEach hid it)
+          var app = document.getElementById("app");
+          if (app && app.children && app.children.length) return; // SPA has rendered content
+          lw.innerHTML =
+            '<div style="text-align:center;font-family:sans-serif;color:#333;max-width:340px;margin:0 auto">' +
+            '<img src="/images/logo.png" alt="logo" style="width:88px;height:88px;border-radius:50%"/>' +
+            '<p style="margin:16px 0 4px;font-weight:600">You appear to be offline</p>' +
+            '<p style="margin:0 0 16px;color:#777;font-size:14px">The app is taking longer than usual to load.</p>' +
+            '<button onclick="window.location.assign(\'/app/sales/sale\')" style="margin:6px;padding:10px 18px;border:0;border-radius:8px;background:#7c4dff;color:#fff;cursor:pointer">Open POS</button>' +
+            '<button onclick="window.location.reload()" style="margin:6px;padding:10px 18px;border:1px solid #ccc;border-radius:8px;background:#fff;color:#333;cursor:pointer">Retry</button>' +
+            '</div>';
+        }, 8000);
+      })();
+    </script>
+  </body>
+</html>

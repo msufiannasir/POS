@@ -1,0 +1,37 @@
+{
+  "application": {
+    "name": "Elite POS",
+    "version": "1.0.0",
+    "main_window_title": "Elite POS",
+    "single_instance": true
+  },
+  "chrome": {
+    "log_file": "debug.log",
+    "log_severity": "info",
+    "cache_path": "webcache",
+    "external_navigation": false,
+    "ignore_certificate_errors": true,
+    "command_line_switches": {
+      "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 TcsPOS-Desktop-Shell"
+    },
+    "main_window": {
+      "title": "Elite POS",
+      "icon": "www/public/favicon.ico",
+      "default_size": [1366, 820],
+      "minimum_size": [1024, 700],
+      "center_on_screen": true,
+      "start_maximized": true,
+      "disable_maximize_button": false
+    }
+  },
+  "web_server": {
+    "listen_on": ["0.0.0.0", 8899],
+    "threads": 25,
+    "www_directory": "www/public",
+    "index_files": ["index.php", "index.html"],
+    "cgi_interpreter": "php/php-cgi.exe",
+    "cgi_extensions": ["php"],
+    "404_handler": "/index.php",
+    "hide_files": [".htaccess", ".env", "storage", "vendor"]
+  }
+}

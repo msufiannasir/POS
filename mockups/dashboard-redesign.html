@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Techsols POS — Dashboard Redesign</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root{
+    --brand:#6D28D9;
+    --brand-600:#7C3AED;
+    --brand-400:#A78BFA;
+    --brand-100:#EDE9FE;
+    --ink:#111827;
+    --ink-2:#6B7280;
+    --ink-3:#9CA3AF;
+    --line:#EEF0F4;
+    --bg:#F6F7FB;
+    --card:#FFFFFF;
+    --green:#10B981;
+    --green-bg:#ECFDF5;
+    --red:#EF4444;
+    --red-bg:#FEF2F2;
+    --amber:#F59E0B;
+    --blue:#3B82F6;
+    --radius:18px;
+    --shadow:0 1px 2px rgba(16,24,40,.04), 0 8px 24px rgba(16,24,40,.06);
+    --shadow-sm:0 1px 2px rgba(16,24,40,.05);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased;}
+  .wrap{max-width:1360px;margin:0 auto;padding:28px 28px 48px;}
+
+  /* ===== Top bar ===== */
+  .topbar{display:flex;align-items:center;gap:22px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px 20px;box-shadow:var(--shadow-sm);margin-bottom:14px;}
+  .brand{display:flex;align-items:center;gap:12px;font-weight:800;font-size:17px;letter-spacing:-.3px;}
+  .brand .logo{width:38px;height:38px;border-radius:11px;background:linear-gradient(135deg,var(--brand),var(--brand-400));display:grid;place-items:center;color:#fff;font-size:13px;font-weight:800;box-shadow:0 6px 16px rgba(109,40,217,.35);}
+  .nav{display:flex;gap:4px;margin-left:8px;}
+  .nav a{font-size:13.5px;color:var(--ink-2);font-weight:500;padding:8px 12px;border-radius:9px;text-decoration:none;}
+  .nav a.active{color:var(--brand);background:var(--brand-100);font-weight:600;}
+  .top-right{margin-left:auto;display:flex;align-items:center;gap:10px;}
+  .pill{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;padding:7px 12px;border-radius:999px;}
+  .pill.online{color:var(--green);background:var(--green-bg);}
+  .pill.online::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 3px rgba(16,185,129,.18);}
+  .pill.pos{color:var(--brand);background:#fff;border:1.5px solid var(--brand-100);}
+  .icon-btn{width:38px;height:38px;border-radius:10px;border:1px solid var(--line);background:#fff;display:grid;place-items:center;color:var(--ink-2);position:relative;font-size:15px;}
+  .badge-dot{position:absolute;top:-5px;right:-5px;background:var(--brand);color:#fff;font-size:9px;font-weight:700;padding:2px 5px;border-radius:999px;}
+  .avatar{width:38px;height:38px;border-radius:50%;background:linear-gradient(135deg,#1f2937,#374151);}
+
+  /* admin strip */
+  .admin-strip{display:flex;align-items:center;gap:20px;background:linear-gradient(90deg,#1e1b4b,#4c1d95);color:#fff;border-radius:14px;padding:11px 20px;margin-bottom:22px;font-size:13px;font-weight:500;box-shadow:var(--shadow-sm);}
+  .admin-strip .s{display:flex;align-items:center;gap:7px;opacity:.9;}
+  .admin-strip .viewing{margin-left:auto;background:rgba(255,255,255,.14);padding:6px 13px;border-radius:999px;font-size:12.5px;}
+
+  /* ===== Page head ===== */
+  .page-head{display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:14px;}
+  .page-head h1{font-size:23px;font-weight:800;letter-spacing:-.6px;}
+  .page-head p{color:var(--ink-3);font-size:13.5px;margin-top:3px;}
+  .filters{display:flex;gap:10px;}
+  .field{display:flex;align-items:center;gap:9px;background:#fff;border:1px solid var(--line);border-radius:11px;padding:10px 14px;font-size:13px;color:var(--ink-2);font-weight:500;box-shadow:var(--shadow-sm);}
+  .field .i{color:var(--brand);}
+  .field.calendar{color:var(--ink);font-weight:600;}
+
+  /* ===== KPI cards ===== */
+  .kpi-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin-bottom:22px;}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:20px 20px 18px;box-shadow:var(--shadow);position:relative;overflow:hidden;}
+  .kpi::after{content:"";position:absolute;right:-30px;top:-30px;width:120px;height:120px;border-radius:50%;opacity:.06;}
+  .kpi .chip{width:46px;height:46px;border-radius:13px;display:grid;place-items:center;font-size:19px;margin-bottom:16px;}
+  .kpi .lbl{font-size:12.5px;color:var(--ink-2);font-weight:600;text-transform:uppercase;letter-spacing:.4px;}
+  .kpi .val{font-size:25px;font-weight:800;letter-spacing:-.8px;margin-top:6px;display:flex;align-items:baseline;gap:6px;}
+  .kpi .val .cur{font-size:13px;font-weight:600;color:var(--ink-3);}
+  .kpi .trend{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;padding:3px 8px;border-radius:999px;margin-top:12px;}
+  .trend.up{color:var(--green);background:var(--green-bg);}
+  .trend.down{color:var(--red);background:var(--red-bg);}
+  .kpi .sub{font-size:11.5px;color:var(--ink-3);margin-top:12px;}
+
+  .k1 .chip{background:var(--brand-100);color:var(--brand);} .k1::after{background:var(--brand);}
+  .k2 .chip{background:#DBEAFE;color:var(--blue);} .k2::after{background:var(--blue);}
+  .k3 .chip{background:#FEF3C7;color:var(--amber);} .k3::after{background:var(--amber);}
+  .k4 .chip{background:var(--red-bg);color:var(--red);} .k4::after{background:var(--red);}
+
+  /* ===== Grid & cards ===== */
+  .row{display:grid;gap:18px;margin-bottom:18px;}
+  .row.r-83{grid-template-columns:2fr 1fr;}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden;}
+  .card-h{display:flex;align-items:center;justify-content:space-between;padding:18px 22px 14px;}
+  .card-h h3{font-size:15.5px;font-weight:700;letter-spacing:-.3px;}
+  .card-h .hint{font-size:12px;color:var(--ink-3);}
+  .legend{display:flex;gap:16px;align-items:center;}
+  .legend span{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-2);font-weight:500;}
+  .legend i{width:10px;height:10px;border-radius:3px;display:inline-block;}
+  .card-body{padding:8px 18px 20px;}
+  .chartbox{position:relative;height:280px;padding:4px 6px;}
+  .chartbox.sm{height:260px;}
+
+  /* ===== Tables ===== */
+  table{width:100%;border-collapse:collapse;}
+  thead th{text-align:left;font-size:11px;font-weight:700;color:var(--ink-3);text-transform:uppercase;letter-spacing:.5px;padding:12px 22px;border-bottom:1px solid var(--line);}
+  tbody td{padding:13px 22px;font-size:13px;color:var(--ink);border-bottom:1px solid #F5F6F9;font-weight:500;}
+  tbody tr:last-child td{border-bottom:none;}
+  tbody tr:hover{background:#FaFaFe;}
+  .muted{color:var(--ink-2);font-weight:500;}
+  .mono{font-variant-numeric:tabular-nums;font-weight:600;}
+  .tag{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;padding:4px 10px;border-radius:999px;}
+  .tag.done{color:var(--green);background:var(--green-bg);}
+  .tag.paid{color:var(--brand);background:var(--brand-100);}
+  .tag.alert{color:var(--red);background:var(--red-bg);}
+  .tag.warn{color:var(--amber);background:#FEF3C7;}
+  .prod-name{font-weight:600;}
+  .prod-sub{font-size:11px;color:var(--ink-3);font-weight:500;}
+  .rank{width:24px;height:24px;border-radius:8px;background:var(--brand-100);color:var(--brand);font-size:11px;font-weight:800;display:inline-grid;place-items:center;margin-right:10px;vertical-align:middle;}
+  .footer{margin-top:28px;padding-top:20px;border-top:1px solid var(--line);display:flex;align-items:center;gap:12px;color:var(--ink-3);font-size:12.5px;}
+  .footer .logo{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,var(--brand),var(--brand-400));}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- Top nav -->
+  <div class="topbar">
+    <div class="brand"><span class="logo">EL</span> Techsols POS</div>
+    <nav class="nav">
+      <a class="active" href="#">Dashboard</a>
+      <a href="#">Sales</a>
+      <a href="#">Purchases</a>
+      <a href="#">Products</a>
+      <a href="#">Reports</a>
+      <a href="#">Settings</a>
+      <a href="#">Quotation</a>
+    </nav>
+    <div class="top-right">
+      <span class="pill online">Online</span>
+      <span class="pill pos">POS</span>
+      <span class="icon-btn">🔔<span class="badge-dot">950</span></span>
+      <span class="icon-btn">🌐</span>
+      <span class="avatar"></span>
+    </div>
+  </div>
+
+  <!-- Super admin strip -->
+  <div class="admin-strip">
+    <span class="s">👤 SUPER ADMIN</span>
+    <span class="s">🏬 Sites</span>
+    <span class="s">🎨 Branding</span>
+    <span class="s">⬇ Software Updates</span>
+    <span class="viewing">🏢 Viewing: Default Company</span>
+  </div>
+
+  <!-- Page head -->
+  <div class="page-head">
+    <div>
+      <h1>Dashboard Overview</h1>
+      <p>Welcome back — here's what's happening at Elite Hardware Store.</p>
+    </div>
+    <div class="filters">
+      <div class="field"><span class="i">🏬</span> Filter by warehouse <span style="color:var(--ink-3)">▾</span></div>
+      <div class="field calendar"><span class="i">📅</span> 2026-10-01 — 2026-10-20</div>
+    </div>
+  </div>
+
+  <!-- KPI cards -->
+  <div class="kpi-grid">
+    <div class="kpi k1">
+      <div class="chip">🛒</div>
+      <div class="lbl">Sales</div>
+      <div class="val"><span class="cur">PKR</span>1,203,168<span class="cur">.00</span></div>
+      <span class="trend up">▲ 18.2%</span>
+      <div class="sub">vs. previous period</div>
+    </div>
+    <div class="kpi k2">
+      <div class="chip">📦</div>
+      <div class="lbl">Purchases</div>
+      <div class="val"><span class="cur">PKR</span>88,072<span class="cur">.00</span></div>
+      <span class="trend up">▲ 4.5%</span>
+      <div class="sub">vs. previous period</div>
+    </div>
+    <div class="kpi k3">
+      <div class="chip">↩️</div>
+      <div class="lbl">Sales Return</div>
+      <div class="val"><span class="cur">PKR</span>66,628<span class="cur">.00</span></div>
+      <span class="trend down">▼ 2.1%</span>
+      <div class="sub">vs. previous period</div>
+    </div>
+    <div class="kpi k4">
+      <div class="chip">↪️</div>
+      <div class="lbl">Purchase Return</div>
+      <div class="val"><span class="cur">PKR</span>14,271<span class="cur">.52</span></div>
+      <span class="trend down">▼ 0.8%</span>
+      <div class="sub">vs. previous period</div>
+    </div>
+  </div>
+
+  <!-- Row: week chart + top products pie -->
+  <div class="row r-83">
+    <div class="card">
+      <div class="card-h">
+        <h3>This Week — Sales &amp; Purchases</h3>
+        <div class="legend">
+          <span><i style="background:#7C3AED"></i>Sales</span>
+          <span><i style="background:#DDD6FE"></i>Purchases</span>
+        </div>
+      </div>
+      <div class="card-body"><div class="chartbox"><canvas id="weekChart"></canvas></div></div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h3>Top Selling Products</h3><span class="hint">2026</span></div>
+      <div class="card-body"><div class="chartbox sm"><canvas id="prodPie"></canvas></div></div>
+    </div>
+  </div>
+
+  <!-- Row: stock alert + top products October -->
+  <div class="row r-83">
+    <div class="card">
+      <div class="card-h"><h3>Stock Alert</h3><span class="hint">5 products below threshold</span></div>
+      <table>
+        <thead><tr><th>Code</th><th>Product</th><th>Warehouse</th><th>Qty</th><th>Alert At</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">ELBOW 32 45-D</td><td class="prod-name">ELBOW 32mm 45-D</td><td class="muted">Elite Hardware Store</td><td class="mono">20</td><td><span class="tag alert">20</span></td></tr>
+          <tr><td class="mono">UNION 40</td><td class="prod-name">UNION 40mm</td><td class="muted">Elite Hardware Store</td><td class="mono">6</td><td><span class="tag alert">10</span></td></tr>
+          <tr><td class="mono">ELBOW 50 45-D</td><td class="prod-name">ELBOW 50mm 45-D</td><td class="muted">Elite Hardware Store</td><td class="mono">2</td><td><span class="tag alert">2</span></td></tr>
+          <tr><td class="mono">SOCKET 50</td><td class="prod-name">SOCKET 50mm</td><td class="muted">Elite Hardware Store</td><td class="mono">10</td><td><span class="tag alert">10</span></td></tr>
+          <tr><td class="mono">Spindal Metal 50</td><td class="prod-name">Spindal Metal 50mm</td><td class="muted">Elite Hardware Store</td><td class="mono">0</td><td><span class="tag alert">5</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="card">
+      <div class="card-h"><h3>Top Products</h3><span class="hint">October</span></div>
+      <table>
+        <thead><tr><th>Product</th><th>Sold</th><th>Amount</th></tr></thead>
+        <tbody>
+          <tr><td><span class="rank">1</span><span class="prod-name">PIPE PN-25 63MM</span><div class="prod-sub" style="margin-left:34px">POPULAR</div></td><td class="mono">14</td><td class="mono">1,081,288</td></tr>
+          <tr><td><span class="rank">2</span><span class="prod-name">PIPE PN-16 32MM</span><div class="prod-sub" style="margin-left:34px">POPULAR</div></td><td class="mono">3</td><td class="mono">49,308</td></tr>
+          <tr><td><span class="rank">3</span><span class="prod-name">PIPE PN-16 25MM</span><div class="prod-sub" style="margin-left:34px">POPULAR</div></td><td class="mono">2</td><td class="mono">21,900</td></tr>
+          <tr><td><span class="rank">4</span><span class="prod-name">PIPE PN-20 32MM</span><div class="prod-sub" style="margin-left:34px">POPULAR</div></td><td class="mono">1</td><td class="mono">3,184</td></tr>
+          <tr><td><span class="rank">5</span><span class="prod-name">PIPE PN-25 40MM</span><div class="prod-sub" style="margin-left:34px">POPULAR</div></td><td class="mono">1</td><td class="mono">47,488</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Row: payments line + top customers -->
+  <div class="row r-83">
+    <div class="card">
+      <div class="card-h">
+        <h3>Payments — Sent &amp; Received</h3>
+        <div class="legend">
+          <span><i style="background:#10B981"></i>Received</span>
+          <span><i style="background:#EF4444"></i>Sent</span>
+        </div>
+      </div>
+      <div class="card-body"><div class="chartbox"><canvas id="payChart"></canvas></div></div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h3>Top Customers</h3><span class="hint">October</span></div>
+      <div class="card-body"><div class="chartbox sm"><canvas id="custPie"></canvas></div></div>
+    </div>
+  </div>
+
+  <!-- Recent sales -->
+  <div class="card">
+    <div class="card-h"><h3>Recent Sales</h3><span class="hint">Last 5 transactions</span></div>
+    <table>
+      <thead><tr><th>Reference</th><th>Customer</th><th>Warehouse</th><th>Status</th><th>Grand Total</th><th>Paid</th><th>Due</th><th>Payment</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">SL_88885824</td><td>walk-in-customer</td><td class="muted">Elite Hardware Store</td><td><span class="tag done">✓ Completed</span></td><td class="mono">23,480.00</td><td class="mono">23,480.00</td><td class="muted mono">0.00</td><td><span class="tag paid">Paid</span></td></tr>
+        <tr><td class="mono">SL_92766104</td><td>walk-in-customer</td><td class="muted">Elite Hardware Store</td><td><span class="tag done">✓ Completed</span></td><td class="mono">73,060.00</td><td class="mono">73,060.00</td><td class="muted mono">0.00</td><td><span class="tag paid">Paid</span></td></tr>
+        <tr><td class="mono">SL_41794955</td><td>walk-in-customer</td><td class="muted">Elite Hardware Store</td><td><span class="tag done">✓ Completed</span></td><td class="mono">14,612.00</td><td class="mono">14,612.00</td><td class="muted mono">0.00</td><td><span class="tag paid">Paid</span></td></tr>
+        <tr><td class="mono">SL_55046164</td><td>walk-in-customer</td><td class="muted">Elite Hardware Store</td><td><span class="tag done">✓ Completed</span></td><td class="mono">73,060.00</td><td class="mono">73,060.00</td><td class="muted mono">0.00</td><td><span class="tag paid">Paid</span></td></tr>
+        <tr><td class="mono">SL_69278853</td><td>walk-in-customer</td><td class="muted">Elite Hardware Store</td><td><span class="tag done">✓ Completed</span></td><td class="mono">73,060.00</td><td class="mono">73,060.00</td><td class="muted mono">0.00</td><td><span class="tag paid">Paid</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="footer">
+    <span class="logo"></span>
+    <div><strong style="color:var(--ink)">Elite Hardware and Electric Store</strong><br>© 2026 Developed by Techsols POS</div>
+  </div>
+
+</div>
+
+<script>
+Chart.defaults.font.family = "'Inter',sans-serif";
+Chart.defaults.color = '#9CA3AF';
+const days = ['10-14','10-15','10-16','10-17','10-18','10-19','10-20'];
+
+// Week sales/purchases
+new Chart(document.getElementById('weekChart'),{
+  type:'bar',
+  data:{labels:days,datasets:[
+    {label:'Sales',data:[18000,1160000,82000,0,0,0,0],backgroundColor:'#7C3AED',borderRadius:6,maxBarThickness:26},
+    {label:'Purchases',data:[6000,70000,12000,0,0,0,0],backgroundColor:'#DDD6FE',borderRadius:6,maxBarThickness:26}
+  ]},
+  options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},
+    scales:{y:{grid:{color:'#F1F2F6'},border:{display:false},ticks:{callback:v=>v>=1000?(v/1000)+'k':v}},
+            x:{grid:{display:false},border:{display:false}}}}
+});
+
+// Top products pie
+new Chart(document.getElementById('prodPie'),{
+  type:'doughnut',
+  data:{labels:['PIPE PN-25 63','FLEXO SOCKET 25','FLEXO ELBOW 3"','FLEXO PIPE 25','FLEXO ELBOW 25'],
+    datasets:[{data:[42,16,13,15,14],backgroundColor:['#6D28D9','#7C3AED','#A78BFA','#C4B5FD','#DDD6FE'],borderWidth:0}]},
+  options:{responsive:true,maintainAspectRatio:false,cutout:'62%',
+    plugins:{legend:{position:'right',labels:{boxWidth:9,boxHeight:9,usePointStyle:true,pointStyle:'circle',font:{size:11},padding:12,color:'#6B7280'}}}}
+});
+
+// Payments line
+new Chart(document.getElementById('payChart'),{
+  type:'line',
+  data:{labels:days,datasets:[
+    {label:'Received',data:[20000,1180000,15000,0,0,0,0],borderColor:'#10B981',backgroundColor:'rgba(16,185,129,.08)',fill:true,tension:.35,pointRadius:3,pointBackgroundColor:'#10B981',borderWidth:2.5},
+    {label:'Sent',data:[0,0,0,0,0,0,0],borderColor:'#EF4444',backgroundColor:'transparent',tension:.35,pointRadius:3,pointBackgroundColor:'#EF4444',borderWidth:2.5}
+  ]},
+  options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},
+    scales:{y:{grid:{color:'#F1F2F6'},border:{display:false},ticks:{callback:v=>v>=1000?(v/1000)+'k':v}},
+            x:{grid:{display:false},border:{display:false}}}}
+});
+
+// Customers pie
+new Chart(document.getElementById('custPie'),{
+  type:'doughnut',
+  data:{labels:['walk-in-customer'],datasets:[{data:[100],backgroundColor:['#6D28D9'],borderWidth:0}]},
+  options:{responsive:true,maintainAspectRatio:false,cutout:'62%',
+    plugins:{legend:{position:'right',labels:{boxWidth:9,boxHeight:9,usePointStyle:true,pointStyle:'circle',font:{size:11},padding:12,color:'#6B7280'}}}}
+});
+</script>
+</body>
+</html>

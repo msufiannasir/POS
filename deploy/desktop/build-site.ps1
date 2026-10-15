@@ -1,0 +1,238 @@
+<#
+  Elite POS - PER-SITE desktop build.
+  Assembles an installer pre-loaded with ONE company's data so its admin logs in OFFLINE
+  immediately. Reuses the shared engine (PHPDesktop + app + bundled MariaDB); only the
+  seeded DATA and the .env (sync role + per-site token) differ per site.
+
+  The caller supplies the data seed (from: php artisan site:export <id>) and the sync token.
+
+  Usage:
+    powershell -ExecutionPolicy Bypass -File build-site.ps1 -CompanyId 1 -Slug elitehardware -Token <tok> -SeedFile C:\path\site-1.sql [-CloudUrl https://...] [-SkipCompile]
+#>
+param(
+  [Parameter(Mandatory=$true)][int]$CompanyId,
+  [Parameter(Mandatory=$true)][string]$Slug,
+  [Parameter(Mandatory=$true)][string]$Token,
+  [Parameter(Mandatory=$true)][string]$SeedFile,
+  [string]$CloudUrl = "https://techsolspos.techsolsint.com",
+  [int]$DbPort = 0,
+  [int]$RequireKey = 0,
+  [switch]$SkipCompile
+)
+# Continue (not Stop): native DB clients (mariadb/mysqladmin) write notices to stderr
+# which, under Stop, PowerShell turns into fatal errors. Explicit `throw`s + a final
+# verification guard real failures instead.
+$ErrorActionPreference = "Continue"
+$App     = "C:\xampp\htdocs\elite"
+$Desktop = "$App\deploy\desktop"
+$Build   = "$Desktop\build"
+$PdSrc   = "$Build\phpdesktop\phpdesktop-chrome-130.1-php-8.3"
+# dist-FULL (not dist-site, which build-datapack.ps1 owns) so the monolithic single-file
+# installer never clashes with a data pack build for the same company.
+$OutDir  = "$Build\dist-full-$CompanyId"
+$Dist    = "$OutDir\ElitePOS"
+$Php     = "$Dist\php\php.exe"
+# Per-site install + data folder so several single-site apps (trader, trader2, …) coexist
+# independently on one PC: each installs to Programs\ElitePOS-<slug> and keeps its data in
+# %APPDATA%\ElitePOS-<slug>. Slug is sanitised to a safe folder name.
+$SlugSafe       = ($Slug -replace '[^A-Za-z0-9\-_]','-')
+$InstallDirName = "ElitePOS-$SlugSafe"
+# UNIQUE DB port per site so several single-site apps run on one PC without colliding — each
+# app's MariaDB + web app talk on their OWN port, so every site always reaches its OWN database.
+# The port is ALLOCATED by PortAllocator (passed in via -DbPort, freed/reused as sites come and
+# go). Fallback to a company-id-derived port if the caller didn't pass one (e.g. a manual build).
+if ($DbPort -le 0) { $DbPort = 33000 + $CompanyId }
+
+function Step($m){ Write-Host "`n==== $m ====" -ForegroundColor Cyan }
+
+if (-not (Test-Path $SeedFile)) { throw "Seed file not found: $SeedFile" }
+
+Step "1/7 Fresh dist from PHPDesktop (company $CompanyId / $Slug)"
+# Kill any bundled mysqld from a previous build of THIS site so it isn't holding file
+# locks (which would leave a partial dist and make the MariaDB copy nest into bin\bin).
+Get-CimInstance Win32_Process -Filter "Name='mysqld.exe'" | Where-Object { $_.CommandLine -like "*dist-site-$CompanyId*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+Start-Sleep -Seconds 2
+if (Test-Path $OutDir) { Remove-Item $OutDir -Recurse -Force }
+New-Item -ItemType Directory -Force -Path $Dist | Out-Null
+Copy-Item "$PdSrc\*" $Dist -Recurse -Force
+Rename-Item "$Dist\phpdesktop-chrome.exe" "ElitePOS.exe" -Force
+if (Test-Path "$Dist\www") { Remove-Item "$Dist\www" -Recurse -Force }
+Copy-Item "$Desktop\settings.json" "$Dist\settings.json" -Force
+Copy-Item "$Desktop\php.ini"       "$Dist\php\php.ini"    -Force
+
+Step "2/7 Copy the Laravel app into www (runtime files ONLY - no docs/source/dumps/keys)"
+# INCLUDE list (same as CodeUpdateController::buildPackage): only what runs. Never shipped:
+# resources\src (Vue source; the bundle is in public\js), *.md plans, backups, SQL dumps, stray
+# .env copies, and ALL of storage\ - it holds the CLOUD's Passport signing keys, the OTA
+# publisher-private.key and DB dumps. Each install makes its own Passport keys (launch.bat).
+$inclDirs  = @("app","bootstrap","config","database","Modules","public","resources\views","routes","vendor")
+$inclFiles = @("artisan","composer.json","server.php","modules_statuses.json","version.txt")
+$junkXF    = @(".env",".env.*","*.log","*.bak*","*.orig","*.md","*.sql","*.stackdump","yarn.lock")
+foreach ($d in $inclDirs) {
+  if (-not (Test-Path "$App\$d")) { continue }
+  robocopy "$App\$d" "$Dist\www\$d" /E /NFL /NDL /NJH /NJS /XD "$App\bootstrap\cache" /XF @junkXF | Out-Null
+  if ($LASTEXITCODE -ge 8) { throw "robocopy $d failed ($LASTEXITCODE)" }
+}
+foreach ($f in $inclFiles) { if (Test-Path "$App\$f") { Copy-Item "$App\$f" "$Dist\www\$f" -Force } }
+# launcher template, rendered by App\Support\DesktopLauncher (OTA cannot replace launch.bat itself)
+New-Item -ItemType Directory -Force -Path "$Dist\www\deploy\desktop" | Out-Null
+foreach ($f in @("launch.bat","launch.vbs")) { Copy-Item "$Desktop\$f" "$Dist\www\deploy\desktop\$f" -Force }
+foreach ($d in @("storage\app\public","storage\logs","storage\framework\cache\data","storage\framework\sessions","storage\framework\views","bootstrap\cache")) {
+  New-Item -ItemType Directory -Force -Path "$Dist\www\$d" | Out-Null
+}
+$pruned = Get-ChildItem -LiteralPath "\\?\$Dist\www" -File -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.FullName.Length -gt 255 }
+foreach ($f in $pruned) { Remove-Item -LiteralPath $f.FullName -Force -ErrorAction SilentlyContinue }
+foreach ($bad in @("storage\oauth-private.key","storage\app\code-update","storage\app\license","resources\src")) {
+  if (Test-Path "$Dist\www\$bad") { throw "SECURITY: $bad must never be in the bundle" }
+}
+
+Step "3/7 Per-site .env (APP_KEY + desktop sync role + this site token)"
+Copy-Item "$Desktop\env.desktop" "$Dist\www\.env" -Force
+# Unset any inherited APP_KEY (this script may be launched by site:installer, a subprocess
+# that inherits the CLOUD app's APP_KEY) so key:generate correctly writes a fresh key into
+# the bundled .env instead of thinking one already exists.
+Remove-Item Env:APP_KEY -ErrorAction SilentlyContinue
+Push-Location "$Dist\www"
+& $Php artisan key:generate --force | Out-Null
+& $Php artisan config:clear | Out-Null
+Pop-Location
+$envPath = "$Dist\www\.env"
+$e = Get-Content $envPath -Raw
+# Guarantee a valid APP_KEY even if key:generate was a no-op (empty line = missing key).
+if ($e -match '(?m)^APP_KEY=\s*$') {
+  $kb = New-Object byte[] 32
+  [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($kb)
+  $e = $e -replace '(?m)^APP_KEY=.*$', ('APP_KEY=base64:' + [Convert]::ToBase64String($kb))
+}
+if ($e -match '(?m)^SYNC_ROLE=') { $e = $e -replace '(?m)^SYNC_ROLE=.*','SYNC_ROLE=desktop' } else { $e = $e.TrimEnd() + "`r`nSYNC_ROLE=desktop`r`n" }
+$e = $e -replace '(?m)^CLOUD_SYNC_BASE_URL=.*', ('CLOUD_SYNC_BASE_URL=' + $CloudUrl)
+$e = $e -replace '(?m)^CLOUD_SYNC_TOKEN=.*', ('CLOUD_SYNC_TOKEN=' + $Token)
+Set-Content $envPath $e -Encoding ASCII
+
+Step "4/7 Unpack portable MariaDB"
+if (-not (Test-Path "$Build\mariadb_x")) { Expand-Archive "$Build\mariadb.zip" "$Build\mariadb_x" -Force }
+$mdTop = Get-ChildItem "$Build\mariadb_x" -Directory | Select-Object -First 1
+New-Item -ItemType Directory -Force -Path "$Dist\mariadb" | Out-Null
+# Copy the CONTENTS of each subfolder (not the folder itself) so an existing target dir
+# never causes nesting (bin\bin). Guard the destination is empty first.
+foreach ($sub in @('bin','share','lib')) {
+  $src = Join-Path $mdTop.FullName $sub
+  if (Test-Path $src) {
+    New-Item -ItemType Directory -Force -Path "$Dist\mariadb\$sub" | Out-Null
+    Copy-Item "$src\*" "$Dist\mariadb\$sub" -Recurse -Force
+  }
+}
+Copy-Item "$Desktop\my.ini" "$Dist\mariadb\my.ini" -Force
+if (-not (Test-Path "$Dist\mariadb\bin\mariadb.exe")) { throw "MariaDB client missing after copy - bin layout wrong" }
+
+Step "5/7 Seed local DB - migrate schema then import site data"
+$seedDir  = "$Dist\mariadb\data-seed"
+$plugin   = "$Dist\mariadb\lib\plugin"
+# UNIQUE temporary seed port per company so two builds running concurrently never collide on a
+# shared port (which previously aborted a build with "0 rows imported"). This is a build-time
+# port only (torn down when seeding finishes); distinct from the app's runtime port (33000+).
+$seedPort = 3700 + $CompanyId
+$mysql    = "$Dist\mariadb\bin\mariadb.exe"
+if (Test-Path $seedDir) { Remove-Item $seedDir -Recurse -Force }
+& "$Dist\mariadb\bin\mariadb-install-db.exe" --datadir="$seedDir" 2>&1 | Out-Null
+# sql-mode matches the cloud (NO_ENGINE_SUBSTITUTION, non-strict) so data that the cloud
+# accepted imports verbatim; max-allowed-packet is generous for large multi-row INSERTs.
+$mysqldArgs = @("--no-defaults", "--basedir=$Dist\mariadb", "--datadir=$seedDir", "--port=$seedPort", "--bind-address=127.0.0.1", "--skip-grant-tables", "--max-allowed-packet=512M", "--sql-mode=NO_ENGINE_SUBSTITUTION")
+$proc = Start-Process "$Dist\mariadb\bin\mysqld.exe" -ArgumentList $mysqldArgs -PassThru -WindowStyle Hidden
+$cli = @("--no-defaults", "--plugin-dir=$plugin", "-h", "127.0.0.1", "-P", "$seedPort", "-u", "root", "--max-allowed-packet=512M")
+# Wait for the DB to actually ACCEPT connections (a fixed sleep is unreliable under CPU
+# load — a half-ready server makes `migrate` skip tables and the import then fails).
+Start-Sleep -Seconds 3
+$ready = $false
+for ($i = 0; $i -lt 40; $i++) {
+  & "$Dist\mariadb\bin\mysqladmin.exe" --no-defaults --plugin-dir="$plugin" -h 127.0.0.1 -P $seedPort -u root ping 2>$null | Out-Null
+  if ($LASTEXITCODE -eq 0) { $ready = $true; break }
+  Start-Sleep -Seconds 2
+}
+if (-not $ready) { throw "bundled MariaDB did not become ready on port $seedPort within ~80s" }
+& $mysql @cli -e "CREATE DATABASE IF NOT EXISTS elite_pos CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+(Get-Content $envPath) -replace '^DB_PORT=.*',"DB_PORT=$seedPort" | Set-Content $envPath -Encoding ASCII
+# CRITICAL: when this script is launched by `site:installer` (a Symfony Process), it
+# INHERITS the parent artisan's DB_* env (the live cloud DB). Laravel's Dotenv is
+# immutable, so those inherited vars would override the dist .env and make `migrate` run
+# against the CLOUD instead of the bundled seed DB. Force the seed DB explicitly here.
+$env:DB_CONNECTION = 'mysql'
+$env:DB_HOST       = '127.0.0.1'
+$env:DB_PORT       = "$seedPort"
+$env:DB_DATABASE   = 'elite_pos'
+$env:DB_USERNAME   = 'root'
+$env:DB_PASSWORD   = ''
+Push-Location "$Dist\www"
+& $Php artisan config:clear 2>&1 | Out-Null
+& $Php artisan migrate --force 2>&1 | Select-Object -Last 1
+Pop-Location
+# Clear the forced DB env so nothing downstream is affected.
+Remove-Item Env:DB_CONNECTION, Env:DB_HOST, Env:DB_PORT, Env:DB_DATABASE, Env:DB_USERNAME, Env:DB_PASSWORD -ErrorAction SilentlyContinue
+$seedFwd = ($SeedFile -replace '\\','/')
+& $mysql @cli elite_pos -e "source $seedFwd;"
+# VERIFY the import against the export manifest: every table's row count must match, or a
+# dropped INSERT (e.g. oversized chunk) would silently ship an incomplete install.
+$countsFile = "$SeedFile.counts"
+if (Test-Path $countsFile) {
+  $bad = @()
+  foreach ($line in (Get-Content $countsFile)) {
+    if ($line -match '^(.+)=(\d+)$') {
+      $t = $matches[1]; $expected = [int]$matches[2]
+      $got = (& $mysql @cli elite_pos -N -s -e "SELECT COUNT(*) FROM $t;" 2>$null | Select-Object -First 1)
+      if ([int]("$got".Trim()) -ne $expected) { $bad += "${t}: expected $expected, imported $got" }
+    }
+  }
+  if ($bad.Count -gt 0) { throw ("Import incomplete (manifest mismatch):`n  " + ($bad -join "`n  ")) }
+  Write-Host "seed verified: all tables match export manifest"
+} else {
+  $chk = (& $mysql @cli elite_pos -N -s -e "SELECT COUNT(*) FROM companies;" 2>$null | Select-Object -First 1)
+  if (-not ("$chk".Trim() -match '^[1-9]')) { throw "Seed import failed: companies table empty" }
+  Write-Host "seeded OK: companies rows = $chk (no manifest)"
+}
+(Get-Content $envPath) -replace '^DB_PORT=.*',"DB_PORT=$DbPort" | Set-Content $envPath -Encoding ASCII
+& "$Dist\mariadb\bin\mysqladmin.exe" @cli shutdown 2>&1 | Out-Null
+Start-Sleep -Seconds 3
+if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue }
+
+Step "6/7 Launchers (per-site data folder: %APPDATA%\$InstallDirName)"
+# Template launch.bat so THIS site keeps its data in its OWN %APPDATA%\ElitePOS-<slug>
+# folder (independent from any other single-site app on the same PC), and so the orphan-
+# mysqld cleanup + token log target this install only. Literal .Replace() (not regex).
+$lb = Get-Content "$Desktop\launch.bat" -Raw
+$lb = $lb.Replace('set "APPDIR=%APPDATA%\ElitePOS"', 'set "APPDIR=%APPDATA%\' + $InstallDirName + '"')
+$lb = $lb.Replace('set "DBPORT=3309"', 'set "DBPORT=' + $DbPort + '"')
+$lb = $lb.Replace('*ElitePOS*mariadb*', '*' + $InstallDirName + '*mariadb*')
+$lb = $lb.Replace('%APPDATA%\ElitePOS\sync-token.log', '%APPDATA%\' + $InstallDirName + '\sync-token.log')
+Set-Content "$Dist\launch.bat" $lb -Encoding ASCII
+Write-Host "  site DB port = $DbPort (unique per site)"
+Copy-Item "$Desktop\launch.vbs" "$Dist\launch.vbs" -Force
+
+if ($SkipCompile) {
+  Step "7/7 SKIPPED compile (-SkipCompile). Dist ready at: $Dist"
+  return
+}
+Step "7/7 Compile per-site installer with Inno Setup"
+$iscc = "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+$outBase = "Techsols-POS-$Slug-Setup"
+# InstallDirName → DefaultDirName=Programs\ElitePOS-<slug> + per-site registry key + per-site
+# data folder (set in launch.bat above) so this single-site app is fully independent.
+# Per-site license gate (online verify at install). RequireKey=1 makes the installer demand a
+# valid, online-verified key (and bind THIS machine) before it will finish.
+$isccArgs = @("/dSourceDir=$Dist", "/dOutputDir=$OutDir", "/dOutputBaseFilename=$outBase", "/dAppName=Techsols POS - $Slug", "/dInstallDirName=$InstallDirName", "/dRequireKey=$RequireKey", "/dCloudUrl=$CloudUrl", "/dSiteToken=$Token", "installer.iss")
+Push-Location $Desktop
+& $iscc @isccArgs 2>&1 | Select-Object -Last 5
+Pop-Location
+$exe = "$OutDir\$outBase.exe"
+if (Test-Path $exe) {
+  $bytes = (Get-Item $exe).Length
+  # A complete bundle (engine + app + MariaDB) compresses to ~200-270MB. Anything under
+  # 80MB means ISCC was killed mid-write and left a truncated .exe — fail loudly so a
+  # partial installer is never shipped (this is exactly what stranded site 16 at 51MB).
+  if ($bytes -lt 80MB) { throw ("Installer truncated ({0:N0} MB) - compile was interrupted" -f ($bytes/1MB)) }
+  # Completion marker, written ONLY after the .exe is fully produced and size-sane. The
+  # recovery path (DesktopController) trusts a stranded exe iff this marker exists, so a
+  # build that finished-but-wasn't-moved is recovered while a partial one is rejected.
+  Set-Content -Path "$exe.done" -Value $bytes -Encoding ASCII
+  Write-Host ("DONE -> {0} ({1:N0} MB)" -f $exe, ($bytes/1MB)) -ForegroundColor Green
+}
+else { throw "Installer not produced" }

@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Techsols POS — Product Overview &amp; Feature Plan</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --blue:#2f6bff;--blue-d:#1746c9;--indigo:#5b4bf5;--ink:#0b1220;--body:#3a475c;--muted:#7a8699;
+    --line:#e6ecf5;--bg:#f5f7fc;--card:#fff;--radius:14px;--shadow:0 10px 36px rgba(15,23,42,.08);
+    --p1:#2563eb;--p2:#16a34a;--p3:#f59e0b;--p4:#64748b;--max:1000px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{font-family:'Inter','Segoe UI',system-ui,sans-serif;color:var(--body);background:var(--bg);line-height:1.7;-webkit-font-smoothing:antialiased}
+  h1,h2,h3,h4{font-family:'Plus Jakarta Sans',sans-serif;color:var(--ink);letter-spacing:-.02em;line-height:1.25}
+  a{color:var(--blue);text-decoration:none}
+  code{background:#eef2ff;color:var(--blue-d);padding:1px 6px;border-radius:5px;font-size:.88em;font-family:ui-monospace,Menlo,Consolas,monospace}
+
+  /* COVER */
+  .cover{background:radial-gradient(800px 400px at 80% -10%,#4f6bff 0,rgba(79,107,255,0) 60%),linear-gradient(160deg,#0f1b5c,#0a1240);color:#fff;padding:60px 0 54px}
+  .cover .wrap{max-width:var(--max);margin:0 auto;padding:0 28px}
+  .brand{display:flex;align-items:center;gap:11px;font-weight:800;font-size:19px;color:#fff;margin-bottom:28px}
+  .brand .mark{width:38px;height:38px;border-radius:11px;background:linear-gradient(135deg,var(--blue),var(--indigo));display:grid;place-items:center;font-size:19px;box-shadow:0 6px 16px rgba(47,107,255,.45)}
+  .cover .kicker{font-size:13px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#aeb9ef}
+  .cover h1{color:#fff;font-size:40px;margin:8px 0 14px}
+  .cover p{color:#c3cdf5;font-size:17px;max-width:620px}
+  .meta{display:flex;flex-wrap:wrap;gap:10px;margin-top:24px}
+  .meta span{font-size:13px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);padding:6px 13px;border-radius:999px;color:#dbe4ff}
+
+  /* LAYOUT */
+  .page{max-width:var(--max);margin:0 auto;padding:40px 28px 80px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:34px 38px;margin-bottom:26px}
+
+  h2{font-size:26px;margin-bottom:6px;padding-bottom:10px;border-bottom:2px solid var(--line)}
+  h2 .no{color:var(--blue);font-weight:800}
+  h3{font-size:18px;margin:22px 0 8px;color:var(--ink)}
+  h4{font-size:15px;margin:16px 0 6px}
+  p{margin:8px 0}
+  ul{margin:8px 0 8px 2px;padding-left:20px}
+  li{margin:5px 0}
+  li b,li strong{color:var(--ink)}
+  .lead{font-size:17px;color:var(--ink);font-weight:500;background:#eef4ff;border-left:4px solid var(--blue);padding:16px 20px;border-radius:0 10px 10px 0;margin:4px 0 18px}
+
+  table{width:100%;border-collapse:collapse;margin:16px 0;font-size:14.5px}
+  th,td{text-align:left;padding:11px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{background:#f1f5ff;color:var(--ink);font-weight:700;font-family:'Plus Jakarta Sans'}
+  tr:hover td{background:#fafbff}
+  .tag{display:inline-block;font-size:11px;font-weight:800;color:#fff;padding:2px 9px;border-radius:999px;letter-spacing:.03em}
+  .b-p1{background:var(--p1)}.b-p2{background:var(--p2)}.b-p3{background:var(--p3)}.b-p4{background:var(--p4)}
+
+  .facts{display:grid;grid-template-columns:150px 1fr;gap:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;margin:14px 0}
+  .facts div{padding:12px 16px;border-bottom:1px solid var(--line)}
+  .facts .k{background:#f7f9ff;font-weight:700;color:var(--ink)}
+  .facts div:nth-last-child(1),.facts div:nth-last-child(2){border-bottom:none}
+
+  /* tier cards */
+  .tiers{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;margin:16px 0}
+  .tier{border-radius:12px;padding:20px;color:#fff}
+  .tier .tag2{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;opacity:.9}
+  .tier h4{color:#fff;font-size:18px;margin:4px 0}
+  .tier p{font-size:13.5px;opacity:.95;margin:0}
+  .tt1{background:linear-gradient(160deg,#2f6bff,#1746c9)}.tt2{background:linear-gradient(160deg,#16a34a,#166534)}
+  .tt3{background:linear-gradient(160deg,#f59e0b,#b45309)}.tt4{background:linear-gradient(160deg,#64748b,#334155)}
+
+  .diagram{background:#fcfdff;border:1px dashed #cdd8ee;border-radius:12px;padding:18px;margin:18px 0;text-align:center;overflow:auto}
+  .mermaid{display:flex;justify-content:center}
+
+  /* TOC */
+  .toc{position:sticky;top:0}
+  .toc ol{columns:2;column-gap:30px;list-style:decimal;padding-left:20px;font-size:14.5px}
+  .toc a{color:var(--body)}.toc a:hover{color:var(--blue)}
+  @media(max-width:620px){.tiers,.toc ol{grid-template-columns:1fr;columns:1}.cover h1{font-size:30px}.facts{grid-template-columns:120px 1fr}}
+
+  .note{font-size:13.5px;color:var(--muted);font-style:italic;border-top:1px solid var(--line);padding-top:12px;margin-top:16px}
+  footer{text-align:center;color:var(--muted);font-size:13px;padding:26px}
+  @media print{.cover{background:#0a1240 !important;-webkit-print-color-adjust:exact;print-color-adjust:exact}.card{box-shadow:none;break-inside:avoid}}
+</style>
+</head>
+<body>
+
+<!-- COVER -->
+<div class="cover">
+  <div class="wrap">
+    <div class="brand"><span class="mark">T</span> Techsols <span style="color:#8ab4ff">POS</span></div>
+    <div class="kicker">Product Overview &amp; Feature Plan</div>
+    <h1>Run your whole shop from one screen.</h1>
+    <p>A complete Point-of-Sale &amp; shop-management system — online or offline, on web or desktop,
+       kept in sync automatically. Every feature organised by priority.</p>
+    <div class="meta">
+      <span>📄 Client / management overview</span>
+      <span>🏷️ Status: Plan &amp; reference</span>
+      <span>🗂️ Companion: SITE-OVERVIEW.md</span>
+    </div>
+  </div>
+</div>
+
+<div class="page">
+
+  <!-- TOC -->
+  <div class="card toc">
+    <h2 style="border:none;padding:0;margin-bottom:12px">Contents</h2>
+    <ol>
+      <li><a href="#s0">Executive Summary</a></li>
+      <li><a href="#s1">Positioning at a Glance</a></li>
+      <li><a href="#s2">The Priority Model</a></li>
+      <li><a href="#s3">P1 — Core</a></li>
+      <li><a href="#s4">P2 — Differentiators</a></li>
+      <li><a href="#s5">P3 — Growth &amp; Modules</a></li>
+      <li><a href="#s6">P4 — Platform &amp; Trust</a></li>
+      <li><a href="#s7">A Sale, End to End</a></li>
+      <li><a href="#s8">Delivery Models</a></li>
+      <li><a href="#s9">Feature Snapshot</a></li>
+      <li><a href="#s10">Suggested Packaging</a></li>
+      <li><a href="#s11">Next Steps</a></li>
+    </ol>
+  </div>
+
+  <!-- EXEC SUMMARY -->
+  <div class="card" id="s0">
+    <h2>Executive Summary</h2>
+    <div class="lead">Techsols POS is a complete Point-of-Sale and shop-management system that runs your
+      whole business from one screen — online or offline, on the web or as a desktop app — and keeps
+      both in sync automatically.</div>
+    <p>It covers the full retail cycle (sell → stock → customer credit → payments → reports), is built
+      for the local market (udhaar/credit, thok/wholesale, WhatsApp invoicing, Easypaisa/JazzCash QR),
+      and is engineered so a shop <b>never loses a sale</b> — it keeps working when the internet or the
+      database is down.</p>
+    <p>This document presents every feature organised into <b>four priority tiers</b> so management and
+      clients can see, at a glance, what to lead with (<b>P1 Core</b>, <b>P2 Differentiators</b>) and
+      what to offer for depth (<b>P3 Modules</b>, <b>P4 Platform &amp; Trust</b>).</p>
+    <div class="facts">
+      <div class="k">One-liner</div><div>Run your whole shop from one screen — online or offline.</div>
+      <div class="k">Built for</div><div>Kiryana, mobile shops, hardware, auto-parts, wholesalers, pharmacies, retail, repair shops, multi-branch.</div>
+      <div class="k">Delivery</div><div>Cloud web app · Offline PWA · Desktop app (local DB) — all synced.</div>
+      <div class="k">Stand-outs</div><div>True offline mode · two-way desktop↔cloud sync · wholesale pricing · WhatsApp invoicing · owner-visibility tools.</div>
+    </div>
+  </div>
+
+  <!-- POSITIONING -->
+  <div class="card" id="s1">
+    <h2><span class="no">1.</span> Positioning at a Glance</h2>
+    <div class="diagram"><pre class="mermaid">
+mindmap
+  root((Techsols POS))
+    Sell
+      Quick Sale
+      Full POS
+      Wholesale / Thok
+      Credit / Udhaar
+    Stock
+      Products & Variants
+      Warehouses & Transfers
+      Alerts & Reorder
+    Money
+      Payments & QR
+      Cash Register
+      Accounts & Expenses
+    Insight
+      Dashboard
+      Daily Alerts
+      Shop Audit
+    Anywhere
+      Offline Mode
+      Desktop App
+      Two-way Sync
+    Trust
+      Roles & Access
+      Multi-tenant Isolation
+      Backups & Audit Log
+    </pre></div>
+    <h3>Why shopkeepers choose it</h3>
+    <ul>
+      <li><b>Never stops selling</b> — full offline mode; sells even when internet or database is down.</li>
+      <li><b>No udhaar forgotten</b> — customer credit tracked automatically; pay-due at checkout; WhatsApp reminders.</li>
+      <li><b>Thok + retail in one</b> — automatic wholesale pricing by customer type or quantity break.</li>
+      <li><b>Works your way</b> — desktop app with a local database or the cloud web app, kept in sync.</li>
+      <li><b>Owner in control from anywhere</b> — daily alerts, 0–100 shop-audit score, activity log.</li>
+      <li><b>Free invoicing on WhatsApp</b> — branded invoice links, no paid API.</li>
+    </ul>
+  </div>
+
+  <!-- PRIORITY MODEL -->
+  <div class="card" id="s2">
+    <h2><span class="no">2.</span> The Priority Model</h2>
+    <p>Every feature sits in one of four tiers. The tier says <b>what to lead with when presenting the
+      product</b> — not how hard it was to build.</p>
+    <div class="diagram"><pre class="mermaid">
+flowchart TB
+    P1["&lt;b&gt;P1 · CORE&lt;/b&gt;&lt;br/&gt;Daily essentials — the reason they buy&lt;br/&gt;&lt;i&gt;POS · Credit/Udhaar · Inventory · Reports&lt;/i&gt;"]
+    P2["&lt;b&gt;P2 · DIFFERENTIATORS&lt;/b&gt;&lt;br/&gt;What wins the deal&lt;br/&gt;&lt;i&gt;Offline · Desktop Sync · Wholesale · WhatsApp/QR · Owner tools&lt;/i&gt;"]
+    P3["&lt;b&gt;P3 · GROWTH &amp; MODULES&lt;/b&gt;&lt;br/&gt;Depth for bigger / specialised shops&lt;br/&gt;&lt;i&gt;Purchases · Quotations · HRM · Projects · Online Store&lt;/i&gt;"]
+    P4["&lt;b&gt;P4 · PLATFORM &amp; TRUST&lt;/b&gt;&lt;br/&gt;Control &amp; confidence&lt;br/&gt;&lt;i&gt;Roles · Multi-tenant · Security · Settings&lt;/i&gt;"]
+    P1 --> P2 --> P3 --> P4
+    style P1 fill:#1e88e5,color:#fff,stroke:#0d47a1
+    style P2 fill:#43a047,color:#fff,stroke:#1b5e20
+    style P3 fill:#fb8c00,color:#fff,stroke:#e65100
+    style P4 fill:#757575,color:#fff,stroke:#424242
+    </pre></div>
+    <table>
+      <tr><th>Tier</th><th>Meaning</th><th>Use in a demo / proposal</th></tr>
+      <tr><td><span class="tag b-p1">P1 Core</span></td><td>What every shop uses daily.</td><td>Show first, always.</td></tr>
+      <tr><td><span class="tag b-p2">P2 Diff.</span></td><td>What sets Techsols POS apart.</td><td>Show to win the deal.</td></tr>
+      <tr><td><span class="tag b-p3">P3 Growth</span></td><td>Depth for bigger / specialised shops.</td><td>Show if the client needs it.</td></tr>
+      <tr><td><span class="tag b-p4">P4 Platform</span></td><td>Control and security.</td><td>Mention for confidence; rarely demoed.</td></tr>
+    </table>
+  </div>
+
+  <!-- P1 -->
+  <div class="card" id="s3">
+    <h2><span class="no">3.</span> P1 — Core <span class="tag b-p1" style="vertical-align:middle">daily essentials</span></h2>
+    <h3>3.1 Point of Sale (selling)</h3>
+    <ul>
+      <li><b>Quick Sale</b> — fast single-screen checkout: scan/search, set qty, take payment.</li>
+      <li><b>Full POS screen</b> — register-style grid with cart, customer, and payment panels.</li>
+      <li><b>Keyboard shortcuts</b> — configurable hotkeys for every action.</li>
+      <li><b>Multiple payment methods</b> — cash, card, QR in one sale.</li>
+      <li><b>Line discounts</b> — per-line %, with an optional "keep stock".</li>
+      <li><b>Draft / park sale</b> — save a cart and finish it later.</li>
+      <li><b>Invoice paper settings</b> — A4, 80mm, or 58mm thermal with adjustable font size.</li>
+    </ul>
+    <h3>3.2 Customer credit (udhaar)</h3>
+    <ul>
+      <li><b>Credit sale / udhaar</b> — short or zero payment becomes a tracked customer due.</li>
+      <li><b>Customer dues / credit history</b> — outstanding balance per customer.</li>
+      <li><b>Pay due at checkout</b> — clear old pending bills right from Quick Sale.</li>
+      <li><b>Oldest-first allocation</b> — one payment spreads across unpaid bills automatically.</li>
+    </ul>
+    <h3>3.3 Products &amp; inventory</h3>
+    <ul>
+      <li><b>Products</b> — full catalogue: code, price, cost, image, category, brand, unit.</li>
+      <li><b>Categories, Brands, Units</b> — organise the catalogue; base + sub units.</li>
+      <li><b>Quick "Add Stock"</b> — top up stock in one click.</li>
+      <li><b>Low-stock &amp; slow-moving alerts</b> — what to restock or clear out.</li>
+      <li><b>Stock adjustments</b> — increase/decrease with a reason.</li>
+    </ul>
+    <h3>3.4 Customers</h3>
+    <ul><li><b>Customer directory</b> — type (retail / wholesale), contact, code.</li></ul>
+    <h3>3.5 Reports &amp; dashboard</h3>
+    <ul>
+      <li><b>Dashboard</b> — sales, dues, stats and charts (timezone-correct, Asia/Karachi).</li>
+      <li><b>Standard reports</b> — sales, purchases, profit/loss, stock, customers, suppliers.</li>
+      <li><b>Daily Alerts panel</b> — reorder, dues, big discounts, slow stock at a glance.</li>
+    </ul>
+  </div>
+
+  <!-- P2 -->
+  <div class="card" id="s4">
+    <h2><span class="no">4.</span> P2 — Differentiators <span class="tag b-p2" style="vertical-align:middle">wins the deal</span></h2>
+    <h3>4.1 Offline mode (works without internet)</h3>
+    <ul>
+      <li><b>Offline-first POS</b> — keeps selling with MySQL / network down.</li>
+      <li><b>Idempotent sales</b> — duplicate-proof on retry (<code>client_uuid</code>).</li>
+      <li><b>Offline spool + replay</b> — queued operations replay automatically on reconnect.</li>
+      <li><b>Offline PIN unlock</b> — unlock a cached session offline, no server round-trip.</li>
+      <li><b>No data loss on lock/logout</b> — unsynced sales are never wiped.</li>
+      <li><b>False-offline protection</b> — needs 2 failed pings before showing "Offline".</li>
+      <li><b>Broad coverage</b> — 17-entity replay registry.</li>
+    </ul>
+    <h3>4.2 Desktop app &amp; two-way sync</h3>
+    <ul>
+      <li><b>Per-site desktop installer</b> — one <code>.exe</code> per shop with a bundled local database.</li>
+      <li><b>Cloud ↔ local two-way sync</b> — sales, purchases, returns, transfers, payments, products, stock flow both ways.</li>
+      <li><b>Two-way stock sync</b> — stock deltas and "set stock to N" propagate both directions.</li>
+      <li><b>Chronological replay</b> — operations replay in order so stock lands before the sale.</li>
+      <li><b>OTA code updater</b> — signed over-the-air updates pushed to shops.</li>
+    </ul>
+    <h3>4.3 Wholesale (thok) pricing</h3>
+    <ul>
+      <li><b>Wholesale rate</b> — auto price for wholesale customers or when line qty ≥ wholesale qty.</li>
+      <li><b>Wholesale on quotations</b> — "Sell at Wholesale Rate" toggle on quote lines.</li>
+    </ul>
+    <h3>4.4 WhatsApp &amp; QR</h3>
+    <ul>
+      <li><b>Send invoice via WhatsApp</b> — free <code>wa.me</code> link with a branded invoice-PDF link (no paid API).</li>
+      <li><b>Pay-by-QR (manual)</b> — show a QR of the shop's Easypaisa/JazzCash/bank/Raast number + amount; cashier confirms receipt.</li>
+    </ul>
+    <h3>4.5 Owner visibility &amp; control</h3>
+    <ul>
+      <li><b>Shop Audit</b> — periodic 0–100 health score from dues, payables, discounts, stock, cash, staff.</li>
+      <li><b>Stock Card (in/out ledger)</b> — per-product opening + every movement with running balance.</li>
+      <li><b>Activity log</b> — audit trail of user actions.</li>
+      <li><b>Cash register</b> — open/close sessions and reconcile cash.</li>
+    </ul>
+    <h3>4.6 Quick-sale conveniences</h3>
+    <ul>
+      <li><b>Inline "+ New Customer"</b> (Alt+N) — add and select a customer without leaving the sale.</li>
+      <li><b>Variable units</b> — sell by weight / volume, not just whole pieces.</li>
+    </ul>
+  </div>
+
+  <!-- P3 -->
+  <div class="card" id="s5">
+    <h2><span class="no">5.</span> P3 — Growth &amp; Add-on Modules <span class="tag b-p3" style="vertical-align:middle">depth</span></h2>
+    <table>
+      <tr><th>Group</th><th>Features</th></tr>
+      <tr><td><b>Sales management</b></td><td>Sales list (searchable, mobile-responsive) · create/edit/delete · sale returns · download branded PDF · recycle bin (restore with stock + payment)</td></tr>
+      <tr><td><b>Quotations</b></td><td>Create/edit · convert approved quote → sale in one click</td></tr>
+      <tr><td><b>Purchases &amp; suppliers</b></td><td>Purchases · purchase returns · credit purchases (payables) · providers · reorder suggestions (+ draft PO) · recycle bin</td></tr>
+      <tr><td><b>Inventory depth</b></td><td>Variants (size/colour) · combined/bundle products · multiple warehouses · transfers · stock count/physical audit · recycle bin (keeps image)</td></tr>
+      <tr><td><b>Payments &amp; cash</b></td><td>Card (Stripe) · deposits &amp; expenses · transfer between accounts · chart of accounts</td></tr>
+      <tr><td><b>Extra modules</b></td><td>HRM (employees, attendance, leave, shifts, payroll) · Projects &amp; Tasks · Online Store · Shipments · notifications &amp; templates · credit-proof attachments (auto-purged 30 days)</td></tr>
+    </table>
+  </div>
+
+  <!-- P4 -->
+  <div class="card" id="s6">
+    <h2><span class="no">6.</span> P4 — Platform, Admin &amp; Trust <span class="tag b-p4" style="vertical-align:middle">confidence</span></h2>
+    <table>
+      <tr><th>Group</th><th>Features</th></tr>
+      <tr><td><b>Users, roles &amp; access</b></td><td>Users management · roles &amp; group permissions (e.g. Cashier) · per-user access control · owner feature-access toggles · friendly "not authorised" redirects</td></tr>
+      <tr><td><b>Multi-tenant SaaS</b></td><td>Many shops, each fully isolated · per-shop subdomains / custom domains + SSL · super-admin provisioning · feature gating · support impersonation with audit log · per-tenant branding &amp; currency</td></tr>
+      <tr><td><b>Settings</b></td><td>POS · general/store · currency · SMS (Infobip/Nexmo) · email/SMTP + templates · payment gateway (Stripe) · backups · in-app code update + migrations</td></tr>
+      <tr><td><b>Security &amp; reliability</b></td><td>Row-level isolation per shop · server-authoritative totals/stock/invoice numbers · per-device license keys (dormant) · desktop DB password · installer secrets hardening · expiring sync tokens · backup-first site tooling</td></tr>
+    </table>
+  </div>
+
+  <!-- SALE FLOW -->
+  <div class="card" id="s7">
+    <h2><span class="no">7.</span> How It Works — a Sale, End to End</h2>
+    <div class="diagram"><pre class="mermaid">
+flowchart LR
+    A["Cashier opens&lt;br/&gt;Quick Sale"] --> B{Online?}
+    B -- "Yes" --> C["Server validates&lt;br/&gt;+ checks stock"]
+    B -- "No (offline)" --> D["Save to device queue&lt;br/&gt;real invoice no. assigned"]
+    C --> E["Record sale, payment,&lt;br/&gt;decrement stock"]
+    D --> F["Auto-sync on reconnect&lt;br/&gt;(duplicate-proof)"]
+    F --> E
+    E --> G["Dashboard, reports &amp;&lt;br/&gt;customer dues updated"]
+    G --> H["Invoice: print / PDF /&lt;br/&gt;WhatsApp link"]
+    style B fill:#fff3cd,stroke:#d39e00
+    style D fill:#e8f5e9,stroke:#2e7d32
+    style E fill:#e3f2fd,stroke:#1565c0
+    </pre></div>
+    <p class="note"><b>Key promise:</b> the shop keeps selling in both paths, and sales are never duplicated and never lost — invoice numbers, totals, and stock are always confirmed by the server.</p>
+  </div>
+
+  <!-- DELIVERY -->
+  <div class="card" id="s8">
+    <h2><span class="no">8.</span> Delivery Models — One Product, Three Ways</h2>
+    <div class="diagram"><pre class="mermaid">
+flowchart TB
+    subgraph Cloud["Cloud (SaaS)"]
+      W["Web app&lt;br/&gt;yourshop.techsolsint.com"]
+    end
+    subgraph Shop["In the Shop"]
+      P["Offline PWA&lt;br/&gt;(browser)"]
+      X["Desktop App&lt;br/&gt;(.exe + local DB)"]
+    end
+    W &lt;--&gt;|"two-way sync"| X
+    P --&gt;|"queue &amp; replay"| W
+    style Cloud fill:#e3f2fd,stroke:#1565c0
+    style Shop fill:#e8f5e9,stroke:#2e7d32
+    </pre></div>
+    <ul>
+      <li><b>Cloud SaaS</b> — nothing to install; access from anywhere; each shop gets its own branded subdomain.</li>
+      <li><b>Offline PWA</b> — install from the browser; keeps selling with no internet.</li>
+      <li><b>Desktop App</b> — a dedicated <code>.exe</code> per shop with a local database that syncs both ways with the cloud.</li>
+    </ul>
+  </div>
+
+  <!-- SNAPSHOT -->
+  <div class="card" id="s9">
+    <h2><span class="no">9.</span> Feature Snapshot</h2>
+    <table>
+      <tr><th>Area</th><th>Highlights</th><th>Tier</th></tr>
+      <tr><td>Point of Sale</td><td>Quick Sale, Full POS, shortcuts, drafts, paper sizes</td><td><span class="tag b-p1">P1</span></td></tr>
+      <tr><td>Customer credit (udhaar)</td><td>Dues, pay-at-checkout, oldest-first allocation</td><td><span class="tag b-p1">P1</span></td></tr>
+      <tr><td>Inventory</td><td>Catalogue, add-stock, alerts, adjustments</td><td><span class="tag b-p1">P1</span></td></tr>
+      <tr><td>Reports &amp; dashboard</td><td>Dashboard, P&amp;L, daily alerts</td><td><span class="tag b-p1">P1</span></td></tr>
+      <tr><td>Offline mode</td><td>Sells offline, auto-sync, PIN unlock, no data loss</td><td><span class="tag b-p2">P2</span></td></tr>
+      <tr><td>Desktop + two-way sync</td><td>Per-shop .exe, cloud↔local, OTA updates</td><td><span class="tag b-p2">P2</span></td></tr>
+      <tr><td>Wholesale (thok)</td><td>Auto rate by customer/qty</td><td><span class="tag b-p2">P2</span></td></tr>
+      <tr><td>WhatsApp / QR pay</td><td>Free invoice links, manual QR pay</td><td><span class="tag b-p2">P2</span></td></tr>
+      <tr><td>Owner visibility</td><td>Shop-audit score, stock card, activity log, cash register</td><td><span class="tag b-p2">P2</span></td></tr>
+      <tr><td>Sales / Quotations / Purchases</td><td>Full lifecycle, returns, recycle bins, reorder</td><td><span class="tag b-p3">P3</span></td></tr>
+      <tr><td>Inventory depth</td><td>Variants, combos, warehouses, transfers, stock count</td><td><span class="tag b-p3">P3</span></td></tr>
+      <tr><td>Payments &amp; cash</td><td>Stripe, deposits/expenses, transfers, accounts</td><td><span class="tag b-p3">P3</span></td></tr>
+      <tr><td>Extra modules</td><td>HRM, Projects, Online Store, Shipments</td><td><span class="tag b-p3">P3</span></td></tr>
+      <tr><td>Users &amp; access</td><td>Roles, per-user access, owner toggles</td><td><span class="tag b-p4">P4</span></td></tr>
+      <tr><td>Platform &amp; security</td><td>Multi-tenant, domains, isolation, licensing</td><td><span class="tag b-p4">P4</span></td></tr>
+    </table>
+  </div>
+
+  <!-- PACKAGING -->
+  <div class="card" id="s10">
+    <h2><span class="no">10.</span> Suggested Packaging <span style="font-size:13px;color:var(--muted);font-weight:500">(illustrative)</span></h2>
+    <div class="diagram"><pre class="mermaid">
+flowchart LR
+    S["&lt;b&gt;Starter&lt;/b&gt;&lt;br/&gt;Single shop&lt;br/&gt;P1 core"] --> G["&lt;b&gt;Growth&lt;/b&gt;&lt;br/&gt;+ Offline + Wholesale&lt;br/&gt;+ WhatsApp"] --> B["&lt;b&gt;Business&lt;/b&gt;&lt;br/&gt;+ Desktop sync&lt;br/&gt;+ Multi-warehouse"] --> Pro["&lt;b&gt;Pro&lt;/b&gt;&lt;br/&gt;+ HRM + Online Store&lt;br/&gt;+ Multi-branch"]
+    style S fill:#eceff1,stroke:#607d8b
+    style G fill:#c8e6c9,stroke:#2e7d32
+    style B fill:#bbdefb,stroke:#1565c0
+    style Pro fill:#ffe0b2,stroke:#e65100
+    </pre></div>
+    <p class="note">Illustrative plan ladder: each tier adds the next band of features from Sections 3–6.</p>
+  </div>
+
+  <!-- NEXT STEPS -->
+  <div class="card" id="s11">
+    <h2><span class="no">11.</span> Next Steps</h2>
+    <ol style="padding-left:22px">
+      <li><b>One-page sell sheet</b> — distil Sections 1, 3 and 4 (the P1 + P2 story).</li>
+      <li><b>Pricing/plan table</b> — finalise the ladder in Section 10 with prices.</li>
+      <li><b>Industry one-pagers</b> — kiryana, mobile shop, wholesaler; same features, industry wording.</li>
+      <li><b>3-minute demo</b> — follow the P1 → P2 order; use the diagrams in Sections 7–8.</li>
+      <li><b>Single-page website</b> — a public landing page is included alongside this plan (<code>mockups/techsols-pos-landing.html</code>).</li>
+    </ol>
+    <p class="note">P1/P2 is the demo script. P3/P4 are the "yes, it also does that" answers.</p>
+  </div>
+
+</div>
+
+<footer>Techsols POS — Product Overview &amp; Feature Plan · Generated from plane22.md</footer>
+
+<script type="module">
+  import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+  mermaid.initialize({ startOnLoad:true, theme:'default', securityLevel:'loose',
+    flowchart:{ htmlLabels:true, curve:'basis' }, mindmap:{ padding:12 } });
+</script>
+
+</body>
+</html>

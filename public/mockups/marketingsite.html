@@ -1,0 +1,1070 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Techsols POS — Run your shop, not spreadsheets</title>
+<meta name="description" content="Techsols POS — all-in-one POS, inventory & billing software. Online or offline, on web or desktop, with two-way sync, wholesale (thok) pricing, udhaar/credit and WhatsApp invoicing." />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --violet:#0b4f77;--violet-2:#063a5a;--violet-d:#032b43;--pink:#ec407a;--pink-2:#d81b60;--green:#16a34a;--wa:#25d366;
+    --ink:#0b0b14;--head:#111118;--body:#52525b;--muted:#9a9aa6;
+    --line:#ececeF;--line-2:#f3f3f7;--bg:#ffffff;--soft:#f8f8fc;--navy:#0c1028;--dgreen:#0c2a1b;
+    --radius:20px;--r-sm:14px;--shadow-xs:0 1px 2px rgba(17,17,24,.05);
+    --shadow:0 10px 34px rgba(17,17,24,.07);--shadow-md:0 20px 50px rgba(17,17,24,.10);
+    --shadow-lg:0 40px 80px rgba(20,16,60,.18);--max:1180px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{font-family:'Inter',system-ui,-apple-system,Segoe UI,sans-serif;color:var(--body);background:var(--bg);line-height:1.6;-webkit-font-smoothing:antialiased}
+  h1,h2,h3,h4{font-family:'Plus Jakarta Sans',sans-serif;color:var(--head);letter-spacing:-.03em;line-height:1.08}
+  a{color:inherit;text-decoration:none}
+  .wrap{max-width:var(--max);margin:0 auto;padding:0 24px}
+  .btn{display:inline-flex;align-items:center;gap:8px;padding:13px 24px;border-radius:12px;font-weight:700;font-size:15px;font-family:'Plus Jakarta Sans';transition:.2s cubic-bezier(.3,.7,.3,1);cursor:pointer;border:1.5px solid transparent;white-space:nowrap}
+  .btn svg{width:17px;height:17px}
+  .btn-primary{background:linear-gradient(135deg,var(--violet),var(--violet-2));color:#fff;box-shadow:0 8px 20px rgba(11,79,119,.32)}
+  .btn-primary:hover{transform:translateY(-2px);box-shadow:0 12px 26px rgba(11,79,119,.42)}
+  .btn-light{background:#fff;color:var(--head);border-color:var(--line)}
+  .btn-light:hover{border-color:#d9d9e3;transform:translateY(-2px)}
+  .eyebrow{display:inline-flex;align-items:center;gap:9px;font-size:12.5px;font-weight:800;font-family:'Plus Jakarta Sans';letter-spacing:.12em;text-transform:uppercase;color:var(--pink)}
+  .eyebrow:before{content:"";width:22px;height:2px;background:var(--pink);border-radius:2px}
+  .sec-head{text-align:center;max-width:740px;margin:0 auto 52px}
+  .sec-head .eyebrow{margin-bottom:16px}
+  .sec-head h2{font-size:42px;font-weight:800;margin-bottom:14px}
+  .sec-head p{color:var(--body);font-size:17.5px}
+  .reveal{opacity:0;transform:translateY(22px);transition:opacity .7s ease,transform .7s cubic-bezier(.2,.7,.3,1)}
+  .reveal.in{opacity:1;transform:none}
+
+  /* NAV */
+  header.nav{position:sticky;top:0;z-index:100;background:rgba(255,255,255,.85);backdrop-filter:blur(16px) saturate(180%);border-bottom:1px solid var(--line)}
+  .nav-inner{display:flex;align-items:center;justify-content:space-between;height:72px;gap:20px}
+  .logo{display:flex;align-items:center;gap:10px;font-family:'Plus Jakarta Sans';font-weight:800;font-size:21px;color:var(--head)}
+  .logo .mark{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,#17b86a,#0f9d58);display:grid;place-items:center;box-shadow:0 5px 14px rgba(15,157,88,.35)}
+  .logo .mark svg{width:20px;height:20px;stroke:#fff;fill:none;stroke-width:2.4}
+  .logo .v{color:var(--violet)}
+  .nav-links{display:flex;gap:2px;font-size:14.5px;font-weight:600}
+  .nav-links a{color:var(--body);padding:8px 12px;border-radius:9px;transition:.18s}
+  .nav-links a:hover{color:var(--head);background:var(--soft)}
+  .nav-cta{display:flex;gap:10px;align-items:center}
+  .nav-cta .sign{font-size:14.5px;font-weight:700;font-family:'Plus Jakarta Sans';color:var(--head);padding:9px 18px;border:1.5px solid var(--line);border-radius:11px}
+  .nav-cta .sign:hover{border-color:#d9d9e3}
+  .nav-cta .btn{padding:10px 20px;font-size:14px}
+  .burger{display:none;flex-direction:column;gap:5px;background:none;border:none;cursor:pointer;padding:8px}
+  .burger span{width:24px;height:2.5px;background:var(--head);border-radius:2px}
+  @media(max-width:1060px){.nav-links,.nav-cta .sign{display:none}.burger{display:flex}}
+
+  /* HERO */
+  .hero{position:relative;overflow:hidden;padding:72px 0 86px;background:
+    radial-gradient(900px 500px at 88% -10%,#efeafd 0,rgba(239,234,253,0) 60%),
+    radial-gradient(700px 500px at 0% 0%,#eaf6ef 0,rgba(234,246,239,0) 55%),#fff}
+  .hero:before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(17,17,24,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(17,17,24,.025) 1px,transparent 1px);background-size:46px 46px;mask-image:radial-gradient(circle at 75% 25%,#000,transparent 72%)}
+  /* animated background — clearly visible brand circles moving around */
+  .hero-orbs{position:absolute;inset:0;z-index:1;overflow:hidden;pointer-events:none}
+  .hero-orbs .orb{position:absolute;border-radius:50%;filter:blur(26px);opacity:.72;mix-blend-mode:multiply;will-change:transform}
+  .orb-1{width:300px;height:300px;top:-40px;left:-20px;background:radial-gradient(circle at 34% 32%,#0b4f77,rgba(11,79,119,0) 70%);animation:drift1 16s ease-in-out infinite}
+  .orb-2{width:260px;height:260px;top:20px;right:4%;background:radial-gradient(circle at 34% 32%,#ec407a,rgba(236,64,122,0) 70%);animation:drift2 19s ease-in-out infinite}
+  .orb-3{width:220px;height:220px;bottom:-30px;left:30%;background:radial-gradient(circle at 34% 32%,#16a34a,rgba(22,163,74,0) 70%);animation:drift3 17s ease-in-out infinite}
+  .orb-4{width:200px;height:200px;top:46%;left:14%;background:radial-gradient(circle at 34% 32%,#8b5cf6,rgba(139,92,246,0) 70%);animation:drift4 21s ease-in-out infinite}
+  .orb-5{width:180px;height:180px;bottom:8%;right:26%;background:radial-gradient(circle at 34% 32%,#0b4f77,rgba(11,79,119,0) 70%);animation:drift2 23s ease-in-out infinite reverse}
+  @keyframes drift1{0%,100%{transform:translate(0,0) scale(1)}33%{transform:translate(130px,90px) scale(1.14)}66%{transform:translate(60px,-60px) scale(.92)}}
+  @keyframes drift2{0%,100%{transform:translate(0,0) scale(1)}33%{transform:translate(-120px,80px) scale(1.1)}66%{transform:translate(-50px,-80px) scale(.9)}}
+  @keyframes drift3{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(-100px,-70px) scale(1.18)}}
+  @keyframes drift4{0%,100%{transform:translate(0,0) scale(1)}25%{transform:translate(90px,-50px) scale(1.12)}50%{transform:translate(-70px,45px) scale(.88)}75%{transform:translate(45px,80px) scale(1.06)}}
+  /* moving Techsols POS brand marquee */
+  .brand-marquee{position:absolute;left:0;width:100%;overflow:hidden;white-space:nowrap;-webkit-mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent)}
+  .bm-top{top:14%}
+  .bm-bottom{bottom:12%}
+  .bm-track{display:inline-flex;gap:.55em;will-change:transform;animation:bmScroll 30s linear infinite}
+  .bm-track.rev{animation-direction:reverse;animation-duration:38s}
+  .brand-marquee span{font-family:'Plus Jakarta Sans',sans-serif;font-weight:800;font-size:clamp(54px,9vw,116px);letter-spacing:-.04em;line-height:1;padding-right:.55em;
+    color:transparent;-webkit-text-stroke:1.5px rgba(11,79,119,.14);background:linear-gradient(100deg,rgba(11,79,119,.08),rgba(236,64,122,.08));-webkit-background-clip:text;background-clip:text}
+  .bm-bottom span{-webkit-text-stroke:1.5px rgba(236,64,122,.12)}
+  @keyframes bmScroll{to{transform:translateX(-50%)}}
+  @media(prefers-reduced-motion:reduce){.hero-orbs .orb,.bm-track{animation:none}}
+  .hero .wrap{position:relative;z-index:2;display:grid;grid-template-columns:1.08fr .92fr;gap:48px;align-items:center}
+  .pill{display:inline-flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:999px;padding:6px 14px 6px 6px;font-size:13px;font-weight:600;color:var(--body);box-shadow:var(--shadow-xs);margin-bottom:24px}
+  .pill .live{background:#eafbf1;color:#0f9d58;font-size:11px;font-weight:800;font-family:'Plus Jakarta Sans';letter-spacing:.05em;padding:3px 9px;border-radius:999px}
+  .hero h1{font-size:60px;font-weight:800;color:var(--ink);margin-bottom:20px;letter-spacing:-.04em}
+  .hero h1 .grad{background:linear-gradient(100deg,var(--pink),var(--pink-2));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .hero p.sub{font-size:18.5px;color:var(--body);max-width:500px;margin-bottom:30px}
+  .hero .actions{display:flex;gap:13px;flex-wrap:wrap}
+  .hero .trust{margin-top:30px;display:flex;gap:22px;flex-wrap:wrap;font-size:14px;color:var(--body);font-weight:500}
+  .hero .trust span{display:flex;align-items:center;gap:8px}
+  .hero .trust svg{width:18px;height:18px;stroke:var(--green);fill:none;stroke-width:2.4}
+
+  /* hero mock */
+  .stage{position:relative}
+  .stage .halo{position:absolute;inset:-6% -4%;background:radial-gradient(circle at 50% 40%,rgba(11,79,119,.14),transparent 70%);filter:blur(10px)}
+  .mock{position:relative;background:#fff;border-radius:20px;box-shadow:var(--shadow-lg);overflow:hidden;border:1px solid rgba(17,17,24,.07);animation:floaty 6.5s ease-in-out infinite}
+  .mock:after{content:"";position:absolute;inset:0;border-radius:20px;pointer-events:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.7),inset 0 0 0 1px rgba(11,79,119,.04)}
+  @keyframes floaty{0%,100%{transform:translateY(0)}50%{transform:translateY(-12px)}}
+  .mock .bar{position:relative;height:42px;background:linear-gradient(180deg,#fcfcff,#f6f6fb);display:flex;align-items:center;gap:7px;padding:0 15px;border-bottom:1px solid var(--line)}
+  .mock .bar i{width:10px;height:10px;border-radius:50%;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.08)}
+  .mock .bar i:nth-child(1){background:#ff5f57}.mock .bar i:nth-child(2){background:#febc2e}.mock .bar i:nth-child(3){background:#28c840}
+  .mock .bar .tab{position:absolute;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600;color:var(--muted);font-family:'Plus Jakarta Sans';letter-spacing:.01em}
+  .mock .bar .tab svg{width:12px;height:12px;stroke:#b7b7c4;fill:none;stroke-width:2}
+  .mock .bar .chip-off{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;font-family:'Plus Jakarta Sans';color:#0f9d58;background:#eafbf1;border:1px solid #cdefdb;padding:3px 10px;border-radius:999px;z-index:1}
+  .mock .bar .chip-off .dot{width:7px;height:7px;border-radius:50%;background:#16a34a;box-shadow:0 0 0 3px rgba(22,163,74,.18);animation:pulse 2.4s ease-in-out infinite}
+  @keyframes pulse{0%,100%{box-shadow:0 0 0 3px rgba(22,163,74,.18)}50%{box-shadow:0 0 0 5px rgba(22,163,74,.08)}}
+  /* purple QUICK SALE header — matches the real app */
+  .mock .qs-head{position:relative;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 16px;background:linear-gradient(120deg,var(--violet-d),var(--violet) 45%,var(--violet-2));overflow:hidden}
+  .mock .qs-head:before{content:"";position:absolute;top:-40%;left:-10%;width:60%;height:180%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.18),transparent);transform:skewX(-20deg)}
+  .mock .qs-title{position:relative;display:flex;align-items:center;gap:9px;font-family:'Plus Jakarta Sans';font-weight:800;font-size:14.5px;color:#fff;letter-spacing:.03em}
+  .mock .qs-title svg{width:16px;height:16px;stroke:#fff;fill:none;stroke-width:2;opacity:.95}
+  .mock .qs-title svg{width:17px;height:17px;stroke:#fff;fill:none;stroke-width:2}
+  .mock .qs-right{display:flex;align-items:center;gap:8px}
+  .mock .qs-inv{font-size:11px;font-weight:600;color:rgba(255,255,255,.82)}
+  .mock .qs-online{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;font-weight:700;font-family:'Plus Jakarta Sans';color:#fff;background:rgba(255,255,255,.16);padding:3px 9px;border-radius:999px}
+  .mock .qs-online .dot{width:6px;height:6px;border-radius:50%;background:#7CFFB0;box-shadow:0 0 0 3px rgba(124,255,176,.25)}
+  /* shortcut strip */
+  .mock .qs-keys{display:flex;gap:7px;flex-wrap:wrap;padding:10px 16px;background:linear-gradient(180deg,#faf9ff,#f6f4ff);border-bottom:1px solid var(--line);font-size:10.5px;color:var(--body)}
+  .mock .qs-keys span{display:inline-flex;align-items:center}
+  .mock .qs-keys b{display:inline-block;font-family:'Plus Jakarta Sans';font-weight:800;font-size:9.5px;color:var(--violet-d);background:#fff;border:1px solid #cfdfec;border-radius:5px;padding:2px 6px;margin-right:5px;box-shadow:0 1px 1.5px rgba(11,79,119,.12)}
+  .mock .body{padding:17px 16px}
+  /* customer + warehouse chips */
+  .mock .qs-sel{display:flex;align-items:center;gap:8px;margin-bottom:13px;flex-wrap:wrap}
+  .mock .qs-chip{display:inline-flex;align-items:center;gap:7px;background:#fff;border:1.5px solid var(--line);border-radius:10px;padding:8px 12px;font-size:12.5px;font-weight:600;color:var(--head);box-shadow:var(--shadow-xs)}
+  .mock .qs-chip .ci{width:17px;height:17px;border-radius:6px;background:#e6eff5;display:grid;place-items:center;flex-shrink:0}
+  .mock .qs-chip .ci svg{width:11px;height:11px;stroke:var(--violet);fill:none;stroke-width:2}
+  .mock .qs-chip .cv{color:var(--muted);margin-left:1px;font-size:10px}
+  .mock .qs-bill{display:inline-flex;align-items:center;gap:7px;margin-left:auto;background:linear-gradient(135deg,var(--violet),var(--violet-2));color:#fff;font-family:'Plus Jakarta Sans';font-weight:700;font-size:12px;padding:8px 13px;border-radius:10px;box-shadow:0 6px 14px rgba(11,79,119,.26)}
+  .mock .qs-bill b{background:rgba(255,255,255,.24);border-radius:6px;padding:0 6px;font-size:11px}
+  /* search bar */
+  .mock .qs-search{display:flex;gap:9px;margin-bottom:15px}
+  .mock .qs-input{flex:1;display:flex;align-items:center;gap:8px;background:var(--soft);border:1.5px solid var(--line);border-radius:11px;padding:11px 14px;font-size:12.5px;color:var(--muted)}
+  .mock .qs-input svg{width:15px;height:15px;stroke:var(--muted);fill:none;stroke-width:2}
+  .mock .qs-scan{display:inline-flex;align-items:center;gap:6px;background:linear-gradient(135deg,var(--violet),var(--violet-2));color:#fff;font-family:'Plus Jakarta Sans';font-weight:700;font-size:12px;padding:0 17px;border-radius:11px;box-shadow:0 7px 16px rgba(11,79,119,.3)}
+  .mock .qs-scan svg{width:14px;height:14px;stroke:#fff;fill:none;stroke-width:2}
+  /* cart table */
+  .mock .qs-cart{width:100%;border-collapse:collapse}
+  .mock .qs-cart th{text-align:left;font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;padding:0 0 10px;border-bottom:1px solid var(--line)}
+  .mock .qs-cart th.r,.mock .qs-cart td.r{text-align:right}
+  .mock .qs-cart td{font-size:13px;color:var(--head);font-weight:500;padding:11px 0;border-bottom:1px solid var(--line-2)}
+  .mock .qs-cart tbody tr:last-child td{border-bottom:none}
+  .mock .qs-cart td b{font-family:'Plus Jakarta Sans';font-weight:700}
+  .mock .pill-t{font-size:8.5px;font-weight:800;padding:2px 6px;border-radius:5px;background:#e6eff5;color:var(--violet-d);margin-left:6px;letter-spacing:.05em;vertical-align:middle}
+  .mock .qs-q{display:inline-block;min-width:22px;text-align:center;background:var(--soft);border:1px solid var(--line);border-radius:6px;font-size:11.5px;font-weight:700;font-family:'Plus Jakarta Sans';padding:2px 0;color:var(--violet-d)}
+  /* totals */
+  .mock .qs-tot{display:flex;justify-content:space-between;align-items:flex-end;margin-top:4px;padding:13px 14px;border-radius:14px;background:linear-gradient(180deg,#faf9ff,#f4f2fe);border:1px solid #dfeaf2}
+  .mock .qs-tot .lines{display:grid;gap:4px;font-size:11.5px;color:var(--body)}
+  .mock .qs-tot .lines span{display:flex;justify-content:space-between;gap:16px}
+  .mock .qs-tot .lines span b{color:var(--head);font-weight:600}
+  .mock .qs-tot .gt{text-align:right}
+  .mock .qs-tot .gt small{display:block;font-size:10.5px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.05em;margin-bottom:3px}
+  .mock .qs-tot .gt .amt{font-family:'Plus Jakarta Sans';font-weight:800;font-size:23px;line-height:1;background:linear-gradient(100deg,var(--violet),var(--violet-2));-webkit-background-clip:text;background-clip:text;color:transparent;letter-spacing:-.02em}
+  /* payment row */
+  .mock .qs-pay{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:stretch;margin-top:13px}
+  .mock .qs-pay .fld{display:flex;flex-direction:column;justify-content:center;border:1.5px solid var(--line);border-radius:11px;padding:8px 13px}
+  .mock .qs-pay .fld small{display:block;font-size:9px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.05em;margin-bottom:2px}
+  .mock .qs-pay .fld .v{font-family:'Plus Jakarta Sans';font-weight:700;font-size:13.5px;color:var(--head)}
+  .mock .qs-paybtn{position:relative;overflow:hidden;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;background:linear-gradient(135deg,#19b36b,#0f9d58);color:#fff;font-family:'Plus Jakarta Sans';font-weight:800;font-size:14px;padding:0 22px;border-radius:12px;box-shadow:0 10px 22px rgba(15,157,88,.34);line-height:1.15}
+  .mock .qs-paybtn:before{content:"";position:absolute;inset:0 0 50% 0;background:linear-gradient(180deg,rgba(255,255,255,.22),transparent)}
+  .mock .qs-paybtn small{position:relative;font-size:8.5px;font-weight:700;opacity:.9;letter-spacing:.06em;margin-top:2px}
+  .mock .msent{margin-top:13px;display:flex;align-items:center;gap:9px;background:linear-gradient(180deg,#f3fbf6,#ecf8f1);border:1px solid #d6efdf;border-radius:11px;padding:10px 13px;font-size:12.5px;font-weight:600;color:#166534;font-family:'Plus Jakarta Sans'}
+  .mock .msent svg{width:17px;height:17px;flex-shrink:0;stroke:#16a34a;fill:none;stroke-width:1.9}
+  .mock .msent .tick{margin-left:auto}
+  @media(max-width:1000px){.hero .wrap{grid-template-columns:1fr}.hero h1{font-size:42px}.mock{animation:none}}
+
+  /* STRIP */
+  .strip{border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--soft)}
+  .strip .wrap{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:20px 24px;flex-wrap:wrap}
+  .strip .lbl{font-size:13px;font-weight:600;color:var(--muted)}
+  .strip .items{display:flex;gap:28px;flex-wrap:wrap;color:#8a8a98;font-weight:700;font-size:15px;font-family:'Plus Jakarta Sans'}
+
+  /* SECTIONS */
+  section.block{padding:90px 0}
+  .soft{background:var(--soft);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+  .block-head{max-width:740px;margin-bottom:46px}
+  .block-head .eyebrow{margin-bottom:16px}
+  .block-head h2{font-size:42px;font-weight:800;margin-bottom:12px}
+  .block-head p{color:var(--body);font-size:17.5px}
+
+  /* NUMBERED FEATURE CARDS */
+  .fcards{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+  .fc{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:28px;transition:.25s;box-shadow:var(--shadow-xs)}
+  .fc:hover{box-shadow:var(--shadow-md);transform:translateY(-4px)}
+  .fc .num{width:46px;height:46px;border-radius:12px;background:#e6eff5;color:var(--violet);font-family:'Plus Jakarta Sans';font-weight:800;font-size:16px;display:grid;place-items:center;margin-bottom:44px}
+  .fc h3{font-size:21px;margin-bottom:8px;color:var(--head)}
+  .fc p{font-size:14.5px;color:var(--body)}
+  .fc.dark{background:var(--navy);border-color:var(--navy);color:#fff}
+  .fc.dark .num{background:linear-gradient(135deg,var(--violet),var(--violet-2));color:#fff}
+  .fc.dark h3{color:#fff}.fc.dark p{color:#aab0c6}
+  @media(max-width:920px){.fcards{grid-template-columns:repeat(2,1fr)}}
+  @media(max-width:560px){.fcards{grid-template-columns:1fr}}
+
+  /* FULL MODULES GRID (covers all features) */
+  .mods{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+  .mod{background:#fff;border:1px solid var(--line);border-radius:var(--r-sm);padding:24px;transition:.22s;box-shadow:var(--shadow-xs)}
+  .mod:hover{box-shadow:var(--shadow-md);transform:translateY(-3px)}
+  .mod .top{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+  .mod .ic{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;flex-shrink:0}
+  .mod .ic svg{width:21px;height:21px;stroke:#fff;fill:none;stroke-width:1.9}
+  .mod .thd{display:flex;flex-direction:column;gap:5px;min-width:0}
+  .mod h4{font-size:16.5px;color:var(--head)}
+  /* online / offline availability badge */
+  .mbadge{display:inline-flex;align-items:center;gap:6px;width:fit-content;font-family:'Plus Jakarta Sans';font-weight:700;font-size:10.5px;letter-spacing:.01em;padding:3px 10px;border-radius:999px;border:1px solid transparent}
+  .mbadge:before{content:"";width:6px;height:6px;border-radius:50%}
+  .mbadge.off{background:#eafbf1;color:#0f9d58;border-color:#cdefdb}.mbadge.off:before{background:#16a34a}
+  .mbadge.hy{background:#e6eff5;color:var(--violet-d);border-color:#cfdfec}.mbadge.hy:before{background:var(--violet)}
+  .mbadge.on{background:#e7f1ff;color:#1d4ed8;border-color:#cfe0ff}.mbadge.on:before{background:#2563eb}
+  .mlegend{display:flex;justify-content:center;flex-wrap:wrap;gap:12px;margin:-22px 0 38px}
+  .mlegend .mbadge{font-size:11.5px;padding:5px 13px}
+  /* grouped-by-availability headers */
+  .mgroup{display:flex;align-items:center;gap:14px;margin:52px 0 22px}
+  .mgroup:first-of-type{margin-top:4px}
+  .mgroup .mbadge{font-size:12px;padding:5px 14px;flex-shrink:0}
+  .mgroup h3{font-size:19px;color:var(--head);font-weight:800;white-space:nowrap;flex-shrink:0}
+  .mgroup .ln{flex:1;height:1px;background:var(--line)}
+  .mgroup .ct{font-size:12.5px;color:var(--muted);font-weight:600;white-space:nowrap;flex-shrink:0}
+  @media(max-width:560px){.mgroup{flex-wrap:wrap;gap:10px}.mgroup .ln{display:none}}
+  .mod ul{list-style:none;display:grid;gap:7px;font-size:13.8px;color:var(--body)}
+  .mod ul li{padding-left:19px;position:relative}
+  .mod ul li:before{content:"";position:absolute;left:2px;top:8px;width:6px;height:6px;border-radius:2px;background:#c6d6e2}
+  @media(max-width:920px){.mods{grid-template-columns:repeat(2,1fr)}}
+  @media(max-width:560px){.mods{grid-template-columns:1fr}}
+
+  /* WORKFLOW DARK STRIP */
+  .flowband{background:var(--navy);border-radius:26px;padding:48px 40px;color:#fff;position:relative;overflow:hidden}
+  .flowband:before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.04) 1px,transparent 1px);background-size:40px 40px;mask-image:radial-gradient(circle at 80% 10%,#000,transparent 70%)}
+  .flowband .eyebrow{color:#f48fb1}.flowband .eyebrow:before{background:#f48fb1}
+  .flowband h2{color:#fff;font-size:34px;margin:14px 0 36px;max-width:600px}
+  .steps{position:relative;display:grid;grid-template-columns:repeat(5,1fr);gap:20px}
+  .steps:before{content:"";position:absolute;top:14px;left:5%;right:5%;height:2px;background:linear-gradient(90deg,rgba(11,79,119,.6),rgba(11,79,119,.15))}
+  .step{position:relative}
+  .step .n{width:30px;height:30px;border-radius:50%;background:var(--violet);color:#fff;font-family:'Plus Jakarta Sans';font-weight:800;font-size:12px;display:grid;place-items:center;margin-bottom:16px;box-shadow:0 0 0 5px var(--navy)}
+  .step h4{color:#fff;font-size:16px;margin-bottom:6px}
+  .step p{font-size:13.5px;color:#9aa0b8}
+  @media(max-width:860px){.steps{grid-template-columns:repeat(2,1fr);gap:26px}.steps:before{display:none}}
+
+  /* DELIVERY */
+  .deliver{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+  .dcard{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:30px;transition:.25s;box-shadow:var(--shadow-xs)}
+  .dcard:hover{transform:translateY(-4px);box-shadow:var(--shadow-md)}
+  .dcard .ic{width:48px;height:48px;border-radius:12px;background:linear-gradient(135deg,#e6eff5,#eae4ff);display:grid;place-items:center;margin-bottom:15px}
+  .dcard .ic svg{width:25px;height:25px;stroke:var(--violet);fill:none;stroke-width:1.7}
+  .dcard h3{font-size:18px;margin-bottom:8px}
+  .dcard p{color:var(--body);font-size:14.5px}
+  .dcard code{background:#e6eff5;color:var(--violet-d);padding:1px 6px;border-radius:5px;font-size:13px}
+  /* "Use it anywhere" enhanced cards */
+  .anywhere-grid{align-items:stretch}
+  .acard{position:relative;display:flex;flex-direction:column;overflow:hidden;border-top:3px solid var(--line)}
+  .acard .ic{margin-bottom:16px}
+  .acard h3{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:6px}
+  .acard-sub{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:3px 9px;border-radius:999px;background:var(--line-2);color:var(--muted)}
+  .acard-lead{color:var(--body);font-size:14.5px;margin-bottom:16px}
+  .acard-tag{position:absolute;top:22px;right:22px;font-size:10.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;padding:4px 10px;border-radius:999px}
+  .acard-list{list-style:none;margin:auto 0 0;padding:16px 0 0;display:grid;gap:10px;border-top:1px solid var(--line-2)}
+  .acard-list li{position:relative;padding-left:26px;font-size:14px;color:var(--body);line-height:1.45}
+  .acard-list li::before{content:"✓";position:absolute;left:0;top:1px;width:17px;height:17px;border-radius:50%;display:grid;place-items:center;font-size:10px;font-weight:800;color:#fff}
+  .acard-web{border-top-color:var(--violet)}
+  .acard-web .ic{background:linear-gradient(135deg,#e6eff5,#d6e7f2)}
+  .acard-web .ic svg{stroke:var(--violet)}
+  .acard-web .acard-tag{background:#e6eff5;color:var(--violet-d)}
+  .acard-web .acard-list li::before{background:var(--violet)}
+  .acard-pwa{border-top-color:var(--pink)}
+  .acard-pwa .ic{background:linear-gradient(135deg,#fde4ee,#f8d4e4)}
+  .acard-pwa .ic svg{stroke:var(--pink-2)}
+  .acard-pwa .acard-tag{background:#fde4ee;color:var(--pink-2)}
+  .acard-pwa .acard-list li::before{background:var(--pink)}
+  .acard-desk{border-top-color:var(--green)}
+  .acard-desk .ic{background:linear-gradient(135deg,#dcf3e6,#cdeeda)}
+  .acard-desk .ic svg{stroke:var(--green)}
+  .acard-desk .acard-tag{background:#dcf3e6;color:#107a38}
+  .acard-desk .acard-list li::before{background:var(--green)}
+  .acard code{background:#eef0f4;color:var(--head)}
+  .anywhere-sync{margin:28px auto 0;max-width:620px;display:flex;align-items:center;justify-content:center;gap:11px;text-align:center;font-size:14.5px;color:var(--body);background:#fff;border:1px solid var(--line);border-radius:999px;padding:13px 22px;box-shadow:var(--shadow-xs)}
+  .anywhere-sync svg{width:20px;height:20px;stroke:var(--green);fill:none;stroke-width:1.9;flex-shrink:0}
+  .anywhere-sync b{color:var(--head);font-weight:700}
+  @media(max-width:860px){.deliver{grid-template-columns:1fr}.acard-tag{top:20px;right:20px}}
+
+  /* BUSINESS TYPES */
+  .biz{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+  .bz{background:#fff;border:1px solid var(--line);border-radius:var(--r-sm);padding:22px;display:flex;align-items:center;gap:13px;transition:.22s;box-shadow:var(--shadow-xs);font-family:'Plus Jakarta Sans';font-weight:700;color:var(--head);font-size:15px}
+  .bz:hover{box-shadow:var(--shadow-md);transform:translateY(-3px);border-color:#cfdfec}
+  .bz .e{font-size:22px}
+  @media(max-width:860px){.biz{grid-template-columns:repeat(2,1fr)}}
+
+  /* PRICING */
+  .toggle{display:inline-flex;background:#fff;border:1px solid var(--line);border-radius:999px;padding:5px;margin:0 auto 34px;box-shadow:var(--shadow-xs)}
+  .toggle button{border:none;background:none;font-family:'Plus Jakarta Sans';font-weight:700;font-size:13.5px;color:var(--body);padding:9px 18px;border-radius:999px;cursor:pointer;display:flex;align-items:center;gap:6px;transition:.2s}
+  .toggle button.on{background:linear-gradient(135deg,var(--violet),var(--violet-2));color:#fff}
+  .toggle .save{font-size:10.5px;font-weight:800;color:#0f9d58;background:#eafbf1;padding:2px 6px;border-radius:999px}
+  .toggle button.on .save{background:rgba(255,255,255,.22);color:#fff}
+  .pgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;align-items:stretch}
+  .pcard{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:28px 24px;display:flex;flex-direction:column;transition:.25s;box-shadow:var(--shadow-xs)}
+  .pcard:hover{box-shadow:var(--shadow-md);transform:translateY(-4px)}
+  .pcard.pop{border-color:transparent;box-shadow:0 0 0 2px var(--pink),var(--shadow-md);position:relative}
+  .pcard.pop:before{content:"MOST POPULAR";position:absolute;top:-11px;left:50%;transform:translateX(-50%);background:linear-gradient(135deg,var(--pink),var(--pink-2));color:#fff;font-size:10.5px;font-weight:800;font-family:'Plus Jakarta Sans';letter-spacing:.05em;padding:4px 12px;border-radius:999px}
+  .pcard h3{font-size:18px;margin-bottom:4px}
+  .pcard .pdesc{font-size:13px;color:var(--body);min-height:36px;margin-bottom:8px}
+  .pcard .price{font-size:30px;font-weight:800;color:var(--head);font-family:'Plus Jakarta Sans'}
+  .pcard .price small{font-size:13px;font-weight:600;color:var(--muted)}
+  .pcard .bill{font-size:12px;color:var(--muted);margin-bottom:16px}
+  .pcard ul{list-style:none;display:grid;gap:9px;font-size:14px;margin-bottom:20px}
+  .pcard ul li{padding-left:24px;position:relative;color:var(--body)}
+  .pcard ul li svg{position:absolute;left:0;top:3px;width:16px;height:16px;stroke:var(--violet);fill:none;stroke-width:2.2}
+  .pcard{cursor:pointer}
+  .pcard .btn{justify-content:center}
+  .pcard .pmore{margin-top:auto;margin-bottom:12px;background:none;border:none;color:var(--violet);font-family:'Plus Jakarta Sans';font-weight:700;font-size:12.5px;cursor:pointer;padding:0;display:inline-flex;align-items:center;gap:5px;align-self:center}
+  .pcard .pmore svg{width:13px;height:13px;stroke:var(--violet);fill:none;stroke-width:2.4}
+  .pcard:hover .pmore{text-decoration:underline}
+  .price-note{text-align:center;margin-top:20px;color:var(--muted);font-size:13.5px}
+  @media(max-width:980px){.pgrid{grid-template-columns:repeat(2,1fr)}}
+  @media(max-width:520px){.pgrid{grid-template-columns:1fr}}
+
+  /* plan feature popup */
+  .pm-overlay{position:fixed;inset:0;z-index:300;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(12,10,30,.55);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+  .pm-overlay.open{display:flex}
+  .pm-box{position:relative;background:#fff;border-radius:22px;max-width:680px;width:100%;max-height:90vh;overflow:auto;box-shadow:var(--shadow-lg);padding:32px;animation:pmin .3s cubic-bezier(.3,.8,.3,1)}
+  @keyframes pmin{from{opacity:0;transform:translateY(16px) scale(.98)}to{opacity:1;transform:none}}
+  .pm-x{position:absolute;top:16px;right:16px;width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:#fff;font-size:20px;line-height:1;color:var(--body);cursor:pointer;display:grid;place-items:center;transition:.18s}
+  .pm-x:hover{background:var(--soft);color:var(--head)}
+  .pm-head{margin-bottom:24px;padding-right:40px}
+  .pm-badge{display:inline-block;font-family:'Plus Jakarta Sans';font-weight:800;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--violet-d);background:#e6eff5;border:1px solid #cfdfec;padding:3px 10px;border-radius:999px;margin-bottom:11px}
+  .pm-head h3{font-size:26px;font-weight:800;color:var(--head);margin-bottom:5px}
+  .pm-limit{font-size:14px;color:var(--violet-d);font-weight:700;font-family:'Plus Jakarta Sans'}
+  .pm-desc{font-size:14.5px;color:var(--body);margin-top:7px}
+  .pm-cols{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+  .pm-ct{font-family:'Plus Jakarta Sans';font-weight:800;font-size:12.5px;text-transform:uppercase;letter-spacing:.04em;margin-bottom:14px;display:flex;align-items:center;gap:7px}
+  .pm-ct.inc{color:#0f9d58}.pm-ct.exc{color:#9a9aa6}
+  .pm-ct b{font-weight:800;font-size:11px;opacity:.7}
+  .pm-col ul{list-style:none;display:grid;gap:11px;margin:0}
+  .pm-col li{position:relative;padding-left:27px;font-size:14px;color:var(--head);line-height:1.4}
+  .pm-col li svg{position:absolute;left:0;top:2px;width:17px;height:17px;fill:none;stroke-width:2.5}
+  .pm-col li.yes svg{stroke:#16a34a}
+  .pm-col li.no{color:var(--muted)}
+  .pm-col li.no svg{stroke:#cdccd6}
+  .pm-from{display:inline-block;font-size:10.5px;font-weight:700;font-family:'Plus Jakarta Sans';color:var(--violet);background:#e6eff5;border-radius:5px;padding:1px 6px;margin-left:5px;vertical-align:middle}
+  .pm-allin{display:flex;align-items:center;gap:8px;font-size:14px;color:#0f9d58;font-weight:600;font-family:'Plus Jakarta Sans';background:#eafbf1;border:1px solid #cdefdb;border-radius:12px;padding:14px 16px}
+  .pm-foot{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:28px;padding-top:20px;border-top:1px solid var(--line);flex-wrap:wrap}
+  .pm-note{font-size:13px;color:var(--muted)}
+  @media(max-width:560px){.pm-cols{grid-template-columns:1fr;gap:22px}.pm-box{padding:26px 20px}}
+
+  /* CTA */
+  .cta{position:relative;overflow:hidden;border-radius:26px;padding:60px;text-align:center;color:#fff;
+    background:radial-gradient(560px 280px at 82% 0,var(--violet-2) 0,rgba(11,79,119,0) 60%),linear-gradient(135deg,var(--violet-d),var(--violet))}
+  .cta:before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.05) 1px,transparent 1px);background-size:40px 40px;mask-image:radial-gradient(circle at 70% 20%,#000,transparent 70%)}
+  .cta h2{font-size:36px;margin-bottom:10px;color:#fff;position:relative}
+  .cta p{color:#e6e1ff;margin-bottom:26px;font-size:18px;position:relative}
+  .cta .actions{position:relative;display:flex;gap:13px;justify-content:center;flex-wrap:wrap}
+
+  /* FOOTER (dark green, hisaab-style) */
+  footer{background:var(--dgreen);color:#dfeae3;padding:60px 0 28px;font-size:14px}
+  .fcols{display:grid;grid-template-columns:1.5fr 1fr 1fr 1fr;gap:34px;padding-bottom:40px}
+  footer .logo{color:#fff;margin-bottom:14px}
+  footer .about{max-width:300px;color:#cdddd4;font-size:14px}
+  footer h5{color:#7ad19f;font-size:12px;font-family:'Plus Jakarta Sans';font-weight:700;letter-spacing:.1em;text-transform:uppercase;margin-bottom:16px}
+  footer ul{list-style:none;display:grid;gap:11px}
+  footer ul a{color:#eef4f0;transition:.18s}footer ul a:hover{color:#fff}
+  .fbot{display:flex;justify-content:space-between;align-items:center;padding-top:22px;border-top:1px solid rgba(255,255,255,.08);flex-wrap:wrap;gap:12px;color:#c4d4cb;font-size:13px}
+  .fbot a{color:#eef4f0}.fbot a:hover{color:#fff}
+  @media(max-width:820px){.fcols{grid-template-columns:1fr 1fr}}
+
+  /* FLOATING CHAT */
+  .chat{position:fixed;right:22px;bottom:22px;z-index:120;display:flex;align-items:center;gap:9px;background:var(--wa);color:#fff;font-weight:700;font-family:'Plus Jakarta Sans';font-size:15px;padding:12px 20px;border-radius:999px;box-shadow:0 12px 28px rgba(37,211,102,.45);transition:.2s}
+  .chat:hover{transform:translateY(-2px)}
+  .chat svg{width:20px;height:20px;fill:#fff}
+
+  /* scroll progress + nav shadow + active link */
+  #progress{position:fixed;top:0;left:0;height:3px;width:0;background:linear-gradient(90deg,var(--violet),var(--violet-2));z-index:200;transition:width .08s linear}
+  header.nav.scrolled{box-shadow:0 8px 28px rgba(17,17,24,.07)}
+  .nav-links a.active{color:var(--violet);background:#e6eff5}
+
+  /* STAT BAND */
+  .statband{background:linear-gradient(135deg,#eef5fb 0%,#f6eef7 50%,#eafaf1 100%);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+  .statband .wrap{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;padding-top:44px;padding-bottom:44px}
+  .statc{text-align:center;padding:6px 10px;border-right:1px solid var(--line)}
+  .statc:last-child{border-right:none}
+  .statc .n{font-size:40px;font-weight:800;font-family:'Plus Jakarta Sans';letter-spacing:-.03em;background:linear-gradient(100deg,var(--violet),var(--violet-2));-webkit-background-clip:text;background-clip:text;color:transparent;line-height:1}
+  .statc .l{font-size:14px;color:var(--body);font-weight:600;margin-top:8px}
+  @media(max-width:620px){.statband .wrap{grid-template-columns:repeat(2,1fr);gap:26px 0}.statc:nth-child(2){border-right:none}}
+
+  /* TESTIMONIALS (continuous auto-loop) */
+  .tcarousel{position:relative}
+  .tviewport{overflow:hidden;padding:8px 0 10px;
+    -webkit-mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);
+    mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)}
+  .ttrack{display:flex;width:max-content;animation:tscroll 44s linear infinite;will-change:transform}
+  .tcarousel:hover .ttrack{animation-play-state:paused}
+  @keyframes tscroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+  .tcard{flex:0 0 360px;margin-right:20px;background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:28px;box-shadow:var(--shadow-xs);transition:box-shadow .25s,transform .25s;display:flex;flex-direction:column}
+  .tcard:hover{box-shadow:var(--shadow-md);transform:translateY(-4px)}
+  .tcard .stars{display:flex;gap:3px;margin-bottom:14px}
+  .tcard .stars svg{width:17px;height:17px;fill:#f5b100}
+  .tcard p{font-size:15.5px;color:var(--head);font-weight:500;font-family:'Plus Jakarta Sans';line-height:1.55;letter-spacing:-.01em}
+  .tcard .who{margin-top:auto;padding-top:18px;display:flex;align-items:center;gap:12px}
+  .tcard .av{width:42px;height:42px;border-radius:50%;background:linear-gradient(135deg,var(--violet),var(--violet-2));color:#fff;display:grid;place-items:center;font-weight:800;font-family:'Plus Jakarta Sans';font-size:15px;flex-shrink:0}
+  .tcard .who b{display:block;color:var(--head);font-size:14.5px}
+  .tcard .who small{color:var(--muted);font-size:13px}
+  .tnav,.tdots{display:none}
+  @media(max-width:620px){.tcard{flex-basis:290px}}
+  @media(prefers-reduced-motion:reduce){.ttrack{animation:none}}
+
+  /* FAQ */
+  .faq{max-width:820px;margin:0 auto}
+  .fq{background:#fff;border:1px solid var(--line);border-radius:14px;margin-bottom:12px;transition:.2s}
+  .fq[open]{box-shadow:var(--shadow);border-color:#cfdfec}
+  .fq summary{list-style:none;cursor:pointer;padding:20px 24px;font-family:'Plus Jakarta Sans';font-weight:700;color:var(--head);font-size:16.5px;display:flex;justify-content:space-between;align-items:center;gap:16px}
+  .fq summary::-webkit-details-marker{display:none}
+  .fq summary .ar{width:22px;height:22px;flex-shrink:0;transition:.25s;stroke:var(--violet);fill:none;stroke-width:2.4}
+  .fq[open] summary .ar{transform:rotate(180deg)}
+  .fq .a{padding:0 24px 20px;font-size:14.8px;color:var(--body)}
+
+  /* TAX COMPLIANCE (FBR/PRA) */
+  .tax{background:radial-gradient(640px 420px at 86% 32%,rgba(22,163,74,.13),transparent 60%),linear-gradient(160deg,#0a1b33,#07142a);position:relative;overflow:hidden;color:#fff}
+  .tax:before{content:"";position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.09) 1px,transparent 1px);background-size:22px 22px;opacity:.5;mask-image:radial-gradient(circle at 18% 28%,#000,transparent 72%)}
+  .tax .wrap{position:relative;z-index:2;display:grid;grid-template-columns:1.05fr .95fr;gap:48px;align-items:center}
+  .tax .eyebrow{color:#34d399}.tax .eyebrow:before{background:#34d399}
+  .tax h2{color:#fff;font-size:46px;margin:16px 0 18px;letter-spacing:-.04em;line-height:1.05}
+  .tax h2 .g{background:linear-gradient(100deg,#34d399,#10b981);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .tax p.lead2{color:#aebdd4;font-size:16.5px;max-width:520px;margin-bottom:24px}
+  .tax p.lead2 a{color:#8ab4ff;text-decoration:underline}
+  .tax .checks{list-style:none;display:grid;gap:13px;margin:0 0 28px}
+  .tax .checks li{display:flex;align-items:center;gap:12px;color:#d6e0f0;font-size:15.5px;font-weight:500}
+  .tax .checks li .ck{width:24px;height:24px;border-radius:50%;background:rgba(22,163,74,.18);border:1px solid rgba(22,163,74,.5);display:grid;place-items:center;flex-shrink:0}
+  .tax .checks li .ck svg{width:13px;height:13px;stroke:#34d399;fill:none;stroke-width:2.8}
+  .tax .auth{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:28px}
+  .tax .acard{position:relative;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:18px;transition:.2s}
+  .tax .acard:hover{background:rgba(255,255,255,.07);transform:translateY(-3px)}
+  .tax .acard .ah{display:flex;align-items:center;gap:11px;margin-bottom:9px}
+  .tax .acard .bd{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;font-family:'Plus Jakarta Sans';font-weight:800;font-size:11px;color:#fff;flex-shrink:0;box-shadow:0 6px 14px rgba(0,0,0,.3)}
+  .tax .acard .nm{font-family:'Plus Jakarta Sans';font-weight:800;color:#fff;font-size:15px}
+  .tax .acard .rg{font-size:10px;color:#8ea2bf;font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin-left:6px}
+  .tax .acard p{color:#9fb0c9;font-size:12.8px;margin:0;line-height:1.45}
+  .tax .acard .arr{position:absolute;top:18px;right:16px;width:16px;height:16px;stroke:#6b82a3;fill:none;stroke-width:2}
+  .tax .taxbtn{display:inline-flex;align-items:center;gap:9px;background:linear-gradient(135deg,#19b36b,#0f9d58);color:#fff;font-family:'Plus Jakarta Sans';font-weight:700;font-size:15px;padding:14px 26px;border-radius:12px;box-shadow:0 10px 24px rgba(15,157,88,.35);transition:.2s}
+  .tax .taxbtn:hover{transform:translateY(-2px);box-shadow:0 14px 30px rgba(15,157,88,.45)}
+  .tax .taxbtn svg{width:17px;height:17px;stroke:#fff;fill:none;stroke-width:2.4}
+  /* receipt */
+  .tax .rstage{position:relative}
+  .receipt{position:relative;background:#fff;color:#0b1220;border-radius:10px 10px 0 0;padding:26px 24px 26px;box-shadow:0 40px 80px rgba(0,0,0,.45);max-width:356px;margin-left:auto;transform:rotate(1.2deg)}
+  .receipt:after{content:"";position:absolute;left:0;right:0;bottom:-11px;height:12px;background-image:linear-gradient(45deg,#fff 50%,transparent 50%),linear-gradient(-45deg,#fff 50%,transparent 50%);background-size:14px 14px;background-repeat:repeat-x}
+  .receipt .rb{position:absolute;top:-10px;right:16px;background:linear-gradient(135deg,#0b4f77,#032b43);color:#fff;font-size:10px;font-weight:800;font-family:'Plus Jakarta Sans';letter-spacing:.06em;padding:4px 11px;border-radius:6px;box-shadow:0 6px 14px rgba(11,79,119,.4)}
+  .receipt .rshop{text-align:center;margin-bottom:6px}
+  .receipt .rshop b{font-family:'Plus Jakarta Sans';font-size:17px;color:#0b1220}
+  .receipt .rshop small{display:block;color:#64748b;font-size:11px;margin-top:4px;line-height:1.5}
+  .receipt .rsep{border-top:1px dashed #cbd5e1;margin:12px 0}
+  .receipt .ri{display:flex;justify-content:space-between;font-size:13px;padding:4px 0;color:#0b1220}
+  .receipt .ri b{font-weight:700;font-family:'Plus Jakarta Sans'}
+  .receipt .ri.m{color:#475569}
+  .receipt .rtot{display:flex;justify-content:space-between;align-items:center;font-family:'Plus Jakarta Sans';font-weight:800;font-size:17px;color:#0b1220;margin-top:4px}
+  .receipt .rtot .c{color:#0b4f77}
+  .receipt .rqr{display:flex;gap:14px;align-items:flex-start;margin-top:14px}
+  .receipt .rqr .q{width:84px;height:84px;flex-shrink:0;border:1px solid #eef1f6;border-radius:4px}
+  .receipt .rqr .qi small{font-size:10px;color:#64748b;letter-spacing:.04em;display:block}
+  .receipt .rqr .qi .no{font-family:'Plus Jakarta Sans';font-weight:700;font-size:13px;color:#0b1220;letter-spacing:.08em;margin-top:2px}
+  .receipt .rqr .qi .vf{display:inline-flex;align-items:center;gap:5px;color:#16a34a;font-size:12.5px;font-weight:700;margin-top:8px}
+  .receipt .rqr .qi .scan{font-size:10.5px;color:#94a3b8;margin-top:7px;line-height:1.4}
+  .receipt .rqr .qi .vf svg{width:13px;height:13px;stroke:#16a34a;fill:none;stroke-width:2.6}
+  .receipt .rthanks{text-align:center;font-size:10.5px;color:#94a3b8;margin-top:12px}
+  /* live filing floating card */
+  .filing{position:absolute;left:-40px;bottom:60px;background:#0b1a30;border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:15px 18px;box-shadow:0 24px 50px rgba(0,0,0,.5);width:228px;z-index:3}
+  .filing .ft{display:flex;align-items:center;gap:8px;font-family:'Plus Jakarta Sans';font-weight:700;font-size:13px;color:#fff;margin-bottom:10px}
+  .filing .ft .dot{width:8px;height:8px;border-radius:50%;background:#34d399;box-shadow:0 0 0 3px rgba(52,211,153,.2)}
+  .filing .fr{display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid rgba(255,255,255,.07)}
+  .filing .fr .a{font-family:'Plus Jakarta Sans';font-weight:700;font-size:12.5px;color:#cdd8ea}
+  .filing .fr .s{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#34d399;font-weight:600}
+  .filing .fr .s svg{width:14px;height:14px;stroke:#34d399;fill:none;stroke-width:2.8}
+  @media(max-width:1000px){.tax .wrap{grid-template-columns:1fr}.tax h2{font-size:34px}.receipt{margin:0 auto;transform:none}.filing{position:static;width:auto;margin:18px auto 0;max-width:356px}}
+  @media(max-width:520px){.tax .auth{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div id="progress"></div>
+
+<!-- NAV -->
+<header class="nav">
+  <div class="wrap nav-inner">
+    <div class="logo"><span class="mark"><svg viewBox="0 0 24 24"><path d="M6 4v16M6 12h9a4 4 0 0 1 4 4v4"/></svg></span> Techsols<span class="v">POS</span></div>
+    <nav class="nav-links">
+      <a href="#features">Features</a><a href="#modules">Modules</a><a href="#workflow">Workflow</a>
+      <a href="#anywhere">Anywhere</a><a href="#compliance">FBR</a><a href="#business">Business types</a><a href="#pricing">Pricing</a>
+    </nav>
+    <div class="nav-cta">
+      <a href="#contact" class="sign">Sign in</a>
+      <a href="#contact" class="btn btn-primary">Start free trial</a>
+    </div>
+    <button class="burger" id="burger" aria-label="Menu"><span></span><span></span><span></span></button>
+  </div>
+</header>
+
+<!-- HERO -->
+<section class="hero">
+  <div class="hero-orbs" aria-hidden="true">
+    <span class="orb orb-1"></span>
+    <span class="orb orb-2"></span>
+    <span class="orb orb-3"></span>
+    <span class="orb orb-4"></span>
+    <span class="orb orb-5"></span>
+  </div>
+  <div class="wrap">
+    <div>
+      <div class="pill"><span class="live">NOW LIVE</span> Offline mode — keep selling with no internet ›</div>
+      <h1>Run your shop with <span class="grad">Techsols POS</span>, not spreadsheets.</h1>
+      <p class="sub">All-in-one POS, inventory &amp; billing — online or offline, on web or desktop, kept in
+        sync automatically. Built for faster billing, tighter stock, and cleaner reporting.</p>
+      <div class="actions">
+        <a href="#contact" class="btn btn-primary">Start 1-month free trial</a>
+        <a href="#pricing" class="btn btn-light">See pricing</a>
+      </div>
+      <div class="trust">
+        <span><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg> Works fully offline</span>
+        <span><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg> Two-way desktop sync</span>
+        <span><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg> Wholesale (thok)</span>
+      </div>
+    </div>
+    <div class="stage">
+      <div class="halo"></div>
+      <div class="mock">
+        <div class="bar"><i></i><i></i><i></i><span class="tab"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg> Techsols POS — Sale</span><span class="chip-off"><span class="dot"></span> Offline — synced</span></div>
+        <!-- purple QUICK SALE header, like the real app -->
+        <div class="qs-head">
+          <span class="qs-title"><svg viewBox="0 0 24 24"><path d="M4 5h16v4H4zM4 11h16v8H4zM8 15h8"/></svg> QUICK SALE</span>
+          <span class="qs-right">
+            <span class="qs-inv">Invoice #: Auto</span>
+            <span class="qs-online"><span class="dot"></span> Online</span>
+          </span>
+        </div>
+        <!-- shortcut strip -->
+        <div class="qs-keys">
+          <span><b>F2</b>New</span><span><b>F3</b>Search</span><span><b>F4</b>Customer</span><span><b>CTRL+P</b>Pay</span>
+        </div>
+        <div class="body">
+          <!-- customer + warehouse + bill -->
+          <div class="qs-sel">
+            <span class="qs-chip"><span class="ci"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg></span> Walk-in Customer <span class="cv">⌄</span></span>
+            <span class="qs-chip"><span class="ci"><svg viewBox="0 0 24 24"><path d="M3 9l1.5-5h15L21 9M4 9h16v11H4zM9 20v-6h6v6"/></svg></span> Elite Hardware <span class="cv">⌄</span></span>
+            <span class="qs-bill">Bill 1 <b>3</b></span>
+          </div>
+          <!-- search + scan -->
+          <div class="qs-search">
+            <span class="qs-input"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg> Search product, SKU or scan barcode…</span>
+            <span class="qs-scan"><svg viewBox="0 0 24 24"><path d="M4 6v12M8 6v12M12 6v12M16 6v12M20 6v12"/></svg> SCAN</span>
+          </div>
+          <!-- cart -->
+          <table class="qs-cart">
+            <thead><tr><th>Product</th><th class="r">Qty</th><th class="r">Total</th></tr></thead>
+            <tbody>
+              <tr><td>Rice 5kg</td><td class="r"><span class="qs-q">2</span></td><td class="r"><b>Rs 2,400</b></td></tr>
+              <tr><td>Cooking Oil 1L</td><td class="r"><span class="qs-q">3</span></td><td class="r"><b>Rs 1,650</b></td></tr>
+              <tr><td>Sugar 1kg <span class="pill-t">THOK</span></td><td class="r"><span class="qs-q">5</span></td><td class="r"><b>Rs 1,100</b></td></tr>
+            </tbody>
+          </table>
+          <!-- totals -->
+          <div class="qs-tot">
+            <div class="lines">
+              <span>Subtotal<b>Rs 5,150</b></span>
+              <span>Tax<b>Rs 0</b></span>
+              <span>Discount<b>Rs 0</b></span>
+            </div>
+            <div class="gt"><small>Grand Total</small><span class="amt">PKR 5,150</span></div>
+          </div>
+          <!-- payment -->
+          <div class="qs-pay">
+            <div class="fld"><small>Method · Amount received</small><span class="v">Cash — PKR 5,150</span></div>
+            <span class="qs-paybtn">PAY PKR 5,150 <small>CTRL+P</small></span>
+          </div>
+          <div class="msent"><svg viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.6 8.6 0 0 1-3.8-.9L3 20l1.3-4a8.3 8.3 0 0 1-.9-3.9 8.4 8.4 0 0 1 8.6-8.4 8.4 8.4 0 0 1 9 8.3z"/></svg>
+            <span>Invoice sent on WhatsApp</span><svg class="tick" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- STAT BAND -->
+<div class="statband"><div class="wrap">
+  <div class="statc reveal"><div class="n">100%</div><div class="l">Works offline</div></div>
+  <div class="statc reveal"><div class="n">3-in-1</div><div class="l">Cloud · PWA · Desktop</div></div>
+  <div class="statc reveal"><div class="n">2-way</div><div class="l">Automatic sync</div></div>
+  <div class="statc reveal"><div class="n">50+</div><div class="l">Features included</div></div>
+</div></div>
+
+<!-- HEADLINE FEATURES (numbered) -->
+<section class="block" id="features">
+  <div class="wrap">
+    <div class="block-head reveal">
+      <span class="eyebrow">Everything in one place</span>
+      <h2>Every tool the counter, stock room, and back office need.</h2>
+      <p>From the front counter to the stock room to the back office — sell faster, keep inventory accurate, and stay on top of the numbers.</p>
+    </div>
+    <div class="fcards">
+      <div class="fc dark reveal"><div class="num">01</div><h3>Fast point of sale</h3><p>Open a register, scan items, apply discounts, and close the sale with cash, card, or QR in seconds.</p></div>
+      <div class="fc reveal"><div class="num">02</div><h3>Offline that never stops</h3><p>Keep billing even when the internet or database is down. Sales queue and sync automatically on reconnect.</p></div>
+      <div class="fc reveal"><div class="num">03</div><h3>Customer credit (udhaar)</h3><p>Track credit, balances, payments and pay-due at checkout — no more forgotten udhaar.</p></div>
+      <div class="fc reveal"><div class="num">04</div><h3>Wholesale (thok) pricing</h3><p>Automatic wholesale rates by customer type or quantity break — no manual price changes.</p></div>
+      <div class="fc reveal"><div class="num">05</div><h3>Desktop + two-way sync</h3><p>A dedicated app per shop with a local database that syncs both ways with the cloud.</p></div>
+      <div class="fc reveal"><div class="num">06</div><h3>Actionable reports</h3><p>Profit, stock, dues, shop-audit score and register reporting — all in one place.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- FULL MODULES (covers ALL features) -->
+<section class="block soft" id="modules">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="eyebrow" style="justify-content:center">The complete toolkit</span>
+      <h2>Everything Techsols POS can do</h2>
+      <p>One system for selling, stock, money, people and insight — so your client sees the whole picture, not just the counter.</p>
+    </div>
+    <!-- GROUP 1: works offline -->
+    <div class="mgroup reveal"><span class="mbadge off">Works offline</span><h3>Runs with no internet</h3><span class="ln"></span><span class="ct">9 modules</span></div>
+    <div class="mods">
+      <div class="mod reveal"><div class="top"><span class="ic" style="background:linear-gradient(135deg,#0b4f77,#032b43)"><svg viewBox="0 0 24 24"><path d="M3 3h2l2 12h11l2-8H6"/><circle cx="9" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg></span><div class="thd"><h4>Point of Sale</h4><span class="mbadge off">Works offline</span></div></div>
+        <ul><li>Quick Sale &amp; full POS screen</li><li>Configurable keyboard shortcuts</li><li>Per-line discounts &amp; keep-stock</li><li>Draft / park sale</li><li>A4 · 80mm · 58mm receipts</li><li>Variable units (weight / volume)</li></ul></div>
+
+      <div class="mod reveal"><div class="top"><span class="ic" style="background:linear-gradient(135deg,#19b36b,#0f9d58)"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></span><div class="thd"><h4>Sales &amp; Quotations</h4><span class="mbadge off">Works offline</span></div></div>
+        <ul><li>Sales list, create / edit / delete</li><li>Sale returns &amp; refunds</li><li>Quotations → convert to sale</li><li>Recycle bin (restore + stock)</li><li>WhatsApp invoice link</li><li>Download branded PDF</li></ul></div>
+
+      <div class="mod reveal"><div class="top"><span class="ic" style="background:linear-gradient(135deg,#ec407a,#d81b60)"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span><div class="thd"><h4>Customers &amp; Credit</h4><span class="mbadge off">Works offline</span></div></div>
+        <ul><li>Customer directory (retail / wholesale)</li><li>Udhaar / credit history</li><li>Pay due at checkout (oldest-first)</li><li>Credit-proof attachments</li><li>Pay-by-QR (Easypaisa/JazzCash/Raast)</li><li>Ecommerce clients</li></ul></div>
+
+      <div class="mod reveal"><div class="top"><span class="ic" style="background:linear-gradient(135deg,#0b4f77,#032b43)"><svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/></svg></span><div class="thd"><h4>Products &amp; Inventory</h4><span class="mbadge off">Works offline</span></div></div>
+        <ul><li>Catalogue, variants &amp; combos</li><li>Categories, brands &amp; units</li><li>Quick add-stock &amp; opening stock</li><li>Multi-warehouse &amp; transfers</li><li>Adjustments &amp; stock count</li><li>Low-stock &amp; slow-moving alerts</li></ul></div>
+
+      <div class="mod reveal"><div class="top"><span class="ic" style="background:linear-gradient(135deg,#19b36b,#0f9d58)"><svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg></span><div class="thd"><h4>Purchases &amp; Suppliers</h4><span class="mbadge off">Works offline</span></div></div>
+        <ul><li>Purchases &amp; purchase returns</li><li>Credit purchases (payables)</li><li>Providers / supplier balances</li><li>Reorder suggestions + draft PO</li><li>Recycle bin</li><li>Import purchases from Excel</li></ul></div>
+
+      <div class="mod reveal"><div class="top"><span class="ic" style="background:linear-gradient(135deg,#ec407a,#d81b60)"><svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg></span><div class="thd"><h4>Reports &amp; Insight</h4><span class="mbadge off">Works offline</span></div></div>
+        <ul><li>Dashboard &amp; charts</li><li>Profit/loss, sales, stock, tax</li><li>Daily alerts panel</li><li>Stock card (in/out ledger)</li><li>Shop-audit 0–100 score</li><li>Activity log</li></ul></div>
+
+      <div class="mod reveal"><div class="top"><span class="ic" style="background:linear-gradient(135deg,#19b36b,#0f9d58)"><svg viewBox="0 0 24 24"><path d="M12 3v18M5 8l7-5 7 5M5 8v8l7 5 7-5V8"/></svg></span><div class="thd"><h4>Offline &amp; Desktop</h4><span class="mbadge off">Works offline</span></div></div>
+        <ul><li>Full offline POS + auto-sync</li><li>Idempotent, no duplicate sales</li><li>Offline PIN unlock</li><li>Desktop app with local database</li><li>Two-way cloud ↔ local sync</li><li>Signed OTA updates</li></ul></div>
+
+      <div class="mod reveal"><div class="top"><span class="ic" style="background:linear-gradient(135deg,#0b4f77,#032b43)"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0M16 6a3 3 0 0 1 0 6M21 20a5 5 0 0 0-4-5"/></svg></span><div class="thd"><h4>HRM &amp; Payroll</h4><span class="mbadge off">Works offline</span></div></div>
+        <ul><li>Employees &amp; departments</li><li>Attendance &amp; shifts</li><li>Leave management</li><li>Payroll &amp; designations</li></ul></div>
+
+      <div class="mod reveal"><div class="top"><span class="ic" style="background:linear-gradient(135deg,#ec407a,#d81b60)"><svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></span><div class="thd"><h4>Projects &amp; Tasks</h4><span class="mbadge off">Works offline</span></div></div>
+        <ul><li>Projects with client &amp; status</li><li>Tasks with employee assignment</li><li>Notification templates</li></ul></div>
+    </div>
+
+    <!-- GROUP 2: online + offline -->
+    <div class="mgroup reveal"><span class="mbadge hy">Online + offline</span><h3>Mostly offline — some parts need internet</h3><span class="ln"></span><span class="ct">2 modules</span></div>
+    <div class="mods">
+      <div class="mod reveal"><div class="top"><span class="ic" style="background:linear-gradient(135deg,#0b4f77,#032b43)"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg></span><div class="thd"><h4>Payments &amp; Cash</h4><span class="mbadge hy">Online + offline</span></div></div>
+        <ul><li>Cash, register &amp; QR — offline</li><li>Card (Stripe) — needs internet</li><li>Deposits &amp; expenses</li><li>Transfer money between accounts</li><li>Chart of accounts &amp; balances</li><li>Multi-currency (per shop)</li></ul></div>
+
+      <div class="mod reveal"><div class="top"><span class="ic" style="background:linear-gradient(135deg,#ec407a,#d81b60)"><svg viewBox="0 0 24 24"><path d="M12 2 4 5v6c0 5 3.4 8.5 8 11 4.6-2.5 8-6 8-11V5l-8-3z"/></svg></span><div class="thd"><h4>Users, Access &amp; Admin</h4><span class="mbadge hy">Online + offline</span></div></div>
+        <ul><li>Users, roles &amp; group permissions</li><li>Per-user access control</li><li>Owner feature toggles</li><li>Offline PIN unlock</li><li>Multi-shop isolation &amp; branding</li><li>SMS / email / payment settings — online</li></ul></div>
+    </div>
+
+  </div>
+</section>
+
+<!-- BUSINESS TYPES -->
+<section class="block" id="business">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="eyebrow" style="justify-content:center">Built for your business</span>
+      <h2>One POS, every kind of shop</h2>
+      <p>Tuned for the way local retail works — wholesale, credit, offline and all.</p>
+    </div>
+    <div class="biz">
+      <div class="bz reveal"><span class="e">🛒</span> Kiryana &amp; General</div>
+      <div class="bz reveal"><span class="e">📱</span> Mobile &amp; Electronics</div>
+      <div class="bz reveal"><span class="e">💊</span> Pharmacy / Medical</div>
+      <div class="bz reveal"><span class="e">🧵</span> Clothing &amp; Fabric</div>
+      <div class="bz reveal"><span class="e">🔧</span> Hardware &amp; Sanitary</div>
+      <div class="bz reveal"><span class="e">🚗</span> Auto Parts</div>
+      <div class="bz reveal"><span class="e">📦</span> Wholesale &amp; Distribution</div>
+      <div class="bz reveal"><span class="e">🛠️</span> Repair Shops</div>
+    </div>
+  </div>
+</section>
+
+<!-- WORKFLOW -->
+<section class="block" id="workflow">
+  <div class="wrap">
+    <div class="flowband reveal">
+      <span class="eyebrow">How it works</span>
+      <h2>From setup to selling in five simple steps.</h2>
+      <div class="steps">
+        <div class="step"><div class="n">01</div><h4>Set up shop</h4><p>Create the business, users, taxes, and location basics.</p></div>
+        <div class="step"><div class="n">02</div><h4>Add products</h4><p>Add SKUs, categories, brands and units, or import in bulk.</p></div>
+        <div class="step"><div class="n">03</div><h4>Receive stock</h4><p>Purchases and opening stock feed inventory automatically.</p></div>
+        <div class="step"><div class="n">04</div><h4>Sell on POS</h4><p>Bill quickly — online or offline — and print clean receipts.</p></div>
+        <div class="step"><div class="n">05</div><h4>Review reports</h4><p>Track profit, stock, dues and activity without spreadsheets.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ANYWHERE -->
+<section class="block soft" id="anywhere">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="eyebrow" style="justify-content:center">One product, three ways</span>
+      <h2>Use it anywhere</h2>
+      <p>Cloud, browser, or desktop — the same system everywhere, always kept in sync.</p>
+    </div>
+    <div class="deliver anywhere-grid">
+      <div class="dcard acard acard-web reveal">
+        <span class="acard-tag">No install</span>
+        <div class="ic"><svg viewBox="0 0 24 24"><path d="M6 17a4 4 0 0 1 0-8 5.5 5.5 0 0 1 10.6-1.5A4.5 4.5 0 0 1 18 17H6z"/></svg></div>
+        <h3>Web App <span class="acard-sub">Online</span></h3>
+        <p class="acard-lead">Open it in any browser and start selling right away.</p>
+        <ul class="acard-list">
+          <li>Nothing to download or set up</li>
+          <li>Your own branded subdomain</li>
+          <li>Secured with SSL</li>
+        </ul>
+      </div>
+      <div class="dcard acard acard-pwa reveal">
+        <span class="acard-tag">Works offline</span>
+        <div class="ic"><svg viewBox="0 0 24 24"><path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1" fill="currentColor" stroke="none"/></svg></div>
+        <h3>Offline PWA <span class="acard-sub">Browser</span></h3>
+        <p class="acard-lead">Install from the browser and keep billing with no internet.</p>
+        <ul class="acard-list">
+          <li>Keep selling during outages</li>
+          <li>Sales queue while you're offline</li>
+          <li>Everything replays automatically</li>
+        </ul>
+      </div>
+      <div class="dcard acard acard-desk reveal">
+        <span class="acard-tag">Two-way sync</span>
+        <div class="ic"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></div>
+        <h3>Desktop App <span class="acard-sub">Windows</span></h3>
+        <p class="acard-lead">A dedicated <code>.exe</code> per shop with its own local database.</p>
+        <ul class="acard-list">
+          <li>Fast, always-available local data</li>
+          <li>Syncs both ways with the cloud</li>
+          <li>One installer per shop</li>
+        </ul>
+      </div>
+    </div>
+    <div class="anywhere-sync reveal">
+      <svg viewBox="0 0 24 24"><path d="M4 9a8 8 0 0 1 13.7-3.7L20 7M20 15a8 8 0 0 1-13.7 3.7L4 17"/><path d="M20 4v3h-3M4 20v-3h3"/></svg>
+      <span>Every sale, product and payment stays <b>in sync across all three</b> — automatically.</span>
+    </div>
+  </div>
+</section>
+
+<!-- TAX COMPLIANCE -->
+<section class="block tax" id="compliance">
+  <div class="wrap">
+    <div>
+      <span class="eyebrow">Tax compliance</span>
+      <h2>Stay compliant with FBR &amp; PRA — <span class="g">automatically.</span></h2>
+      <p class="lead2">Techsols POS also keeps you compliant with Pakistan's tax authorities. Through built-in
+        <a href="#contact">FBR POS integration</a>, every sale is digitally reported in real time — so you meet
+        FBR's invoicing requirements without manual filing or extra paperwork.</p>
+      <ul class="checks">
+        <li><span class="ck"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></span> Every invoice reported the moment it's printed</li>
+        <li><span class="ck"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></span> FBR invoice number &amp; QR code on every receipt</li>
+        <li><span class="ck"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></span> Offline sales queue up and sync automatically</li>
+      </ul>
+      <div class="auth">
+        <div class="acard"><svg class="arr" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          <div class="ah"><span class="bd" style="background:linear-gradient(135deg,#19b36b,#0f9d58)">FBR</span><div><span class="nm">FBR</span><span class="rg">Federal</span></div></div>
+          <p>Real-time e-invoicing for federal sales tax.</p></div>
+        <div class="acard"><svg class="arr" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          <div class="ah"><span class="bd" style="background:linear-gradient(135deg,#0b4f77,#032b43)">PRA</span><div><span class="nm">PRA</span><span class="rg">Punjab</span></div></div>
+          <p>Digital reporting for Punjab sales tax.</p></div>
+        <div class="acard"><svg class="arr" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          <div class="ah"><span class="bd" style="background:linear-gradient(135deg,#19b36b,#0f9d58)">KPRA</span><div><span class="nm">KPRA</span><span class="rg">Khyber Pakhtunkhwa</span></div></div>
+          <p>Compliant filing for Khyber Pakhtunkhwa.</p></div>
+        <div class="acard"><svg class="arr" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          <div class="ah"><span class="bd" style="background:linear-gradient(135deg,#0b4f77,#032b43)">SRB</span><div><span class="nm">SRB</span><span class="rg">Sindh</span></div></div>
+          <p>Automated returns for Sindh sales tax.</p></div>
+      </div>
+      <a href="#contact" class="taxbtn">Get FBR-integrated POS <svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+    </div>
+
+    <div class="rstage">
+      <div class="receipt">
+        <span class="rb">SAMPLE RECEIPT</span>
+        <div class="rshop"><b>Café &amp; Grill</b><small>NTN 1234567-8 · STRN 32-77-8761-234-56<br/>Sale Invoice · Counter 1 · 14:32</small></div>
+        <div class="rsep"></div>
+        <div class="ri"><span>Chicken Karahi</span><b>1,800</b></div>
+        <div class="ri"><span>Roghni Naan ×4</span><b>160</b></div>
+        <div class="ri"><span>Mint Margarita ×2</span><b>700</b></div>
+        <div class="rsep"></div>
+        <div class="ri m"><span>Subtotal</span><span>2,660</span></div>
+        <div class="ri m"><span>Sales tax 16%</span><span>426</span></div>
+        <div class="ri m"><span>POS service fee</span><span>1</span></div>
+        <div class="rsep"></div>
+        <div class="rtot"><span>Total</span><span class="c">Rs 3,087</span></div>
+        <div class="rqr">
+          <svg class="q" viewBox="0 0 25 25" shape-rendering="crispEdges"><rect width="25" height="25" fill="#fff"/><g fill="#0b1220"><rect width="7" height="7"/><rect x="1" y="1" width="5" height="5" fill="#fff"/><rect x="2" y="2" width="3" height="3"/><rect x="18" width="7" height="7"/><rect x="19" y="1" width="5" height="5" fill="#fff"/><rect x="20" y="2" width="3" height="3"/><rect y="18" width="7" height="7"/><rect x="1" y="19" width="5" height="5" fill="#fff"/><rect x="2" y="20" width="3" height="3"/><rect x="8" y="6" width="1" height="1"/><rect x="10" y="6" width="1" height="1"/><rect x="12" y="6" width="1" height="1"/><rect x="14" y="6" width="1" height="1"/><rect x="16" y="6" width="1" height="1"/><rect x="6" y="8" width="1" height="1"/><rect x="6" y="10" width="1" height="1"/><rect x="6" y="12" width="1" height="1"/><rect x="6" y="14" width="1" height="1"/><rect x="6" y="16" width="1" height="1"/><rect x="16" y="16" width="5" height="5"/><rect x="17" y="17" width="3" height="3" fill="#fff"/><rect x="18" y="18" width="1" height="1"/><rect x="8" width="1" height="1"/><rect x="10" width="1" height="1"/><rect x="13" width="1" height="1"/><rect x="15" width="1" height="1"/><rect x="17" width="1" height="1"/><rect x="9" y="1" width="1" height="1"/><rect x="11" y="1" width="1" height="1"/><rect x="14" y="1" width="1" height="1"/><rect x="16" y="1" width="1" height="1"/><rect x="8" y="2" width="1" height="1"/><rect x="12" y="2" width="1" height="1"/><rect x="13" y="2" width="1" height="1"/><rect x="15" y="2" width="1" height="1"/><rect x="17" y="2" width="1" height="1"/><rect x="9" y="3" width="1" height="1"/><rect x="10" y="3" width="1" height="1"/><rect x="14" y="3" width="1" height="1"/><rect x="16" y="3" width="1" height="1"/><rect x="8" y="4" width="1" height="1"/><rect x="11" y="4" width="1" height="1"/><rect x="13" y="4" width="1" height="1"/><rect x="15" y="4" width="1" height="1"/><rect x="17" y="4" width="1" height="1"/><rect x="9" y="5" width="1" height="1"/><rect x="12" y="5" width="1" height="1"/><rect x="14" y="5" width="1" height="1"/><rect x="16" y="5" width="1" height="1"/><rect y="8" width="1" height="1"/><rect x="2" y="8" width="1" height="1"/><rect x="4" y="8" width="1" height="1"/><rect x="1" y="9" width="1" height="1"/><rect x="3" y="9" width="1" height="1"/><rect x="5" y="9" width="1" height="1"/><rect y="10" width="1" height="1"/><rect x="3" y="10" width="1" height="1"/><rect x="4" y="10" width="1" height="1"/><rect x="1" y="11" width="1" height="1"/><rect x="2" y="11" width="1" height="1"/><rect x="5" y="11" width="1" height="1"/><rect y="12" width="1" height="1"/><rect x="4" y="12" width="1" height="1"/><rect x="5" y="12" width="1" height="1"/><rect x="1" y="13" width="1" height="1"/><rect x="3" y="13" width="1" height="1"/><rect y="14" width="1" height="1"/><rect x="2" y="14" width="1" height="1"/><rect x="4" y="14" width="1" height="1"/><rect x="5" y="14" width="1" height="1"/><rect x="1" y="15" width="1" height="1"/><rect x="3" y="15" width="1" height="1"/><rect x="5" y="15" width="1" height="1"/><rect y="16" width="1" height="1"/><rect x="2" y="16" width="1" height="1"/><rect x="4" y="16" width="1" height="1"/><rect x="1" y="17" width="1" height="1"/><rect x="3" y="17" width="1" height="1"/><rect x="5" y="17" width="1" height="1"/><rect x="8" y="8" width="1" height="1"/><rect x="10" y="8" width="1" height="1"/><rect x="12" y="8" width="1" height="1"/><rect x="14" y="8" width="1" height="1"/><rect x="15" y="8" width="1" height="1"/><rect x="16" y="8" width="1" height="1"/><rect x="9" y="9" width="1" height="1"/><rect x="11" y="9" width="1" height="1"/><rect x="13" y="9" width="1" height="1"/><rect x="15" y="9" width="1" height="1"/><rect x="17" y="9" width="1" height="1"/><rect x="8" y="10" width="1" height="1"/><rect x="10" y="10" width="1" height="1"/><rect x="13" y="10" width="1" height="1"/><rect x="14" y="10" width="1" height="1"/><rect x="16" y="10" width="1" height="1"/><rect x="9" y="11" width="1" height="1"/><rect x="12" y="11" width="1" height="1"/><rect x="14" y="11" width="1" height="1"/><rect x="15" y="11" width="1" height="1"/><rect x="17" y="11" width="1" height="1"/><rect x="8" y="12" width="1" height="1"/><rect x="11" y="12" width="1" height="1"/><rect x="13" y="12" width="1" height="1"/><rect x="15" y="12" width="1" height="1"/><rect x="16" y="12" width="1" height="1"/><rect x="10" y="13" width="1" height="1"/><rect x="12" y="13" width="1" height="1"/><rect x="14" y="13" width="1" height="1"/><rect x="17" y="13" width="1" height="1"/><rect x="9" y="14" width="1" height="1"/><rect x="11" y="14" width="1" height="1"/><rect x="13" y="14" width="1" height="1"/><rect x="15" y="14" width="1" height="1"/><rect x="16" y="14" width="1" height="1"/><rect x="8" y="15" width="1" height="1"/><rect x="10" y="15" width="1" height="1"/><rect x="12" y="15" width="1" height="1"/><rect x="14" y="15" width="1" height="1"/><rect x="17" y="15" width="1" height="1"/><rect x="8" y="16" width="1" height="1"/><rect x="10" y="16" width="1" height="1"/><rect x="12" y="16" width="1" height="1"/><rect x="14" y="16" width="1" height="1"/><rect x="9" y="17" width="1" height="1"/><rect x="11" y="17" width="1" height="1"/><rect x="13" y="17" width="1" height="1"/><rect x="15" y="17" width="1" height="1"/><rect x="18" y="8" width="1" height="1"/><rect x="20" y="8" width="1" height="1"/><rect x="22" y="8" width="1" height="1"/><rect x="24" y="8" width="1" height="1"/><rect x="19" y="9" width="1" height="1"/><rect x="21" y="9" width="1" height="1"/><rect x="23" y="9" width="1" height="1"/><rect x="18" y="10" width="1" height="1"/><rect x="20" y="10" width="1" height="1"/><rect x="23" y="10" width="1" height="1"/><rect x="24" y="10" width="1" height="1"/><rect x="19" y="11" width="1" height="1"/><rect x="22" y="11" width="1" height="1"/><rect x="24" y="11" width="1" height="1"/><rect x="18" y="12" width="1" height="1"/><rect x="21" y="12" width="1" height="1"/><rect x="23" y="12" width="1" height="1"/><rect x="20" y="13" width="1" height="1"/><rect x="22" y="13" width="1" height="1"/><rect x="24" y="13" width="1" height="1"/><rect x="18" y="14" width="1" height="1"/><rect x="19" y="14" width="1" height="1"/><rect x="21" y="14" width="1" height="1"/><rect x="23" y="14" width="1" height="1"/><rect x="20" y="15" width="1" height="1"/><rect x="22" y="15" width="1" height="1"/><rect x="24" y="15" width="1" height="1"/><rect x="22" y="16" width="1" height="1"/><rect x="24" y="16" width="1" height="1"/><rect x="21" y="17" width="1" height="1"/><rect x="23" y="17" width="1" height="1"/><rect x="8" y="18" width="1" height="1"/><rect x="10" y="18" width="1" height="1"/><rect x="12" y="18" width="1" height="1"/><rect x="14" y="18" width="1" height="1"/><rect x="9" y="19" width="1" height="1"/><rect x="11" y="19" width="1" height="1"/><rect x="13" y="19" width="1" height="1"/><rect x="15" y="19" width="1" height="1"/><rect x="8" y="20" width="1" height="1"/><rect x="10" y="20" width="1" height="1"/><rect x="12" y="20" width="1" height="1"/><rect x="14" y="20" width="1" height="1"/><rect x="9" y="21" width="1" height="1"/><rect x="11" y="21" width="1" height="1"/><rect x="13" y="21" width="1" height="1"/><rect x="15" y="21" width="1" height="1"/><rect x="8" y="22" width="1" height="1"/><rect x="10" y="22" width="1" height="1"/><rect x="12" y="22" width="1" height="1"/><rect x="14" y="22" width="1" height="1"/><rect x="9" y="23" width="1" height="1"/><rect x="11" y="23" width="1" height="1"/><rect x="13" y="23" width="1" height="1"/><rect x="15" y="23" width="1" height="1"/><rect x="8" y="24" width="1" height="1"/><rect x="10" y="24" width="1" height="1"/><rect x="12" y="24" width="1" height="1"/><rect x="14" y="24" width="1" height="1"/><rect x="21" y="18" width="1" height="1"/><rect x="23" y="18" width="1" height="1"/><rect x="22" y="19" width="1" height="1"/><rect x="24" y="19" width="1" height="1"/><rect x="21" y="20" width="1" height="1"/><rect x="23" y="20" width="1" height="1"/><rect x="22" y="21" width="1" height="1"/><rect x="24" y="21" width="1" height="1"/><rect x="16" y="22" width="1" height="1"/><rect x="18" y="22" width="1" height="1"/><rect x="20" y="22" width="1" height="1"/><rect x="22" y="22" width="1" height="1"/><rect x="24" y="22" width="1" height="1"/><rect x="17" y="23" width="1" height="1"/><rect x="19" y="23" width="1" height="1"/><rect x="21" y="23" width="1" height="1"/><rect x="23" y="23" width="1" height="1"/><rect x="16" y="24" width="1" height="1"/><rect x="18" y="24" width="1" height="1"/><rect x="20" y="24" width="1" height="1"/><rect x="22" y="24" width="1" height="1"/><rect x="24" y="24" width="1" height="1"/></g></svg>
+          <div class="qi"><small>FBR DIGITAL INVOICE</small><span class="vf"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg> Verified with FBR</span><div class="scan">Scan to verify with FBR</div></div>
+        </div>
+        <div class="rthanks">Thank you! Scan the QR code to verify this invoice.</div>
+      </div>
+      <div class="filing">
+        <div class="ft"><span class="dot"></span> Live filing status</div>
+        <div class="fr"><span class="a">FBR</span><span class="s"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg> Filed just now</span></div>
+        <div class="fr"><span class="a">PRA</span><span class="s"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg> Filed just now</span></div>
+        <div class="fr"><span class="a">KPRA</span><span class="s"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg> Filed just now</span></div>
+        <div class="fr"><span class="a">SRB</span><span class="s"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg> Filed just now</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- TESTIMONIALS -->
+<section class="block soft" id="loved">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="eyebrow" style="justify-content:center">Loved by shopkeepers</span>
+      <h2>Trusted to run the whole shop</h2>
+      <p>From busy counters to back offices — here's what owners say.</p>
+    </div>
+    <div class="tcarousel reveal">
+      <button class="tnav prev" id="tprev" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+      <div class="tviewport">
+        <div class="ttrack" id="ttrack">
+          <div class="tcard">
+            <div class="stars"><svg viewBox="0 0 24 24"><path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 6.9L12 17.8 5.4 21l1.4-6.9L1.6 9.3l7-.8z"/></svg><svg viewBox="0 0 24 24"><path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 6.9L12 17.8 5.4 21l1.4-6.9L1.6 9.3l7-.8z"/></svg><svg viewBox="0 0 24 24"><path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 6.9L12 17.8 5.4 21l1.4-6.9L1.6 9.3l7-.8z"/></svg><svg viewBox="0 0 24 24"><path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 6.9L12 17.8 5.4 21l1.4-6.9L1.6 9.3l7-.8z"/></svg><svg viewBox="0 0 24 24"><path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 6.9L12 17.8 5.4 21l1.4-6.9L1.6 9.3l7-.8z"/></svg></div>
+            <p>“Even when our internet drops, billing never stops — and the udhaar is finally all in one place.”</p>
+            <div class="who"><span class="av">A</span><span><b>General store owner</b><small>Kiryana · daily user</small></span></div>
+          </div>
+          <div class="tcard">
+            <div class="stars"><svg viewBox="0 0 24 24"><path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 6.9L12 17.8 5.4 21l1.4-6.9L1.6 9.3l7-.8z"/></svg><svg viewBox="0 0 24 24"><path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 6.9L12 17.8 5.4 21l1.4-6.9L1.6 9.3l7-.8z"/></svg><svg viewBox="0 0 24 24"><path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 6.9L12 17.8 5.4 21l1.4-6.9L1.6 9.3l7-.8z"/></svg><svg viewBox="0 0 24 24"><path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 6.9L12 17.8 5.4 21l1.4-6.9L1.6 9.3l7-.8z"/></svg><svg viewBox="0 0 24 24"><path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 6.9L12 17.8 5.4 21l1.4-6.9L1.6 9.3l7-.8z"/></svg></div>
+            <p>“Thok and retail rates apply automatically. My cashiers stopped making pricing mistakes.”</p>
+            <div class="who"><span class="av">W</span><span><b>Wholesale distributor</b><small>Wholesale · 3 locations</small></span></div>
+          </div>
+          <div class="tcard">
+            <div class="stars"><svg viewBox="0 0 24 24"><path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 6.9L12 17.8 5.4 21l1.4-6.9L1.6 9.3l7-.8z"/></svg><svg viewBox="0 0 24 24"><path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 6.9L12 17.8 5.4 21l1.4-6.9L1.6 9.3l7-.8z"/></svg><svg viewBox="0 0 24 24"><path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 6.9L12 17.8 5.4 21l1.4-6.9L1.6 9.3l7-.8z"/></svg><svg viewBox="0 0 24 24"><path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 6.9L12 17.8 5.4 21l1.4-6.9L1.6 9.3l7-.8z"/></svg><svg viewBox="0 0 24 24"><path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 6.9L12 17.8 5.4 21l1.4-6.9L1.6 9.3l7-.8z"/></svg></div>
+            <p>“The desktop app runs on the shop PC and still syncs to the cloud — I check sales from home.”</p>
+            <div class="who"><span class="av">M</span><span><b>Mobile shop owner</b><small>Mobile &amp; accessories</small></span></div>
+          </div>
+          <div class="tcard">
+            <div class="stars"><svg viewBox="0 0 24 24"><path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 6.9L12 17.8 5.4 21l1.4-6.9L1.6 9.3l7-.8z"/></svg><svg viewBox="0 0 24 24"><path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 6.9L12 17.8 5.4 21l1.4-6.9L1.6 9.3l7-.8z"/></svg><svg viewBox="0 0 24 24"><path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 6.9L12 17.8 5.4 21l1.4-6.9L1.6 9.3l7-.8z"/></svg><svg viewBox="0 0 24 24"><path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 6.9L12 17.8 5.4 21l1.4-6.9L1.6 9.3l7-.8z"/></svg><svg viewBox="0 0 24 24"><path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 6.9L12 17.8 5.4 21l1.4-6.9L1.6 9.3l7-.8z"/></svg></div>
+            <p>“Returns, credit purchases and supplier balances are clean now — month-end closing is quick.”</p>
+            <div class="who"><span class="av">H</span><span><b>Hardware &amp; sanitary</b><small>Hardware · 2 counters</small></span></div>
+          </div>
+          <div class="tcard">
+            <div class="stars"><svg viewBox="0 0 24 24"><path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 6.9L12 17.8 5.4 21l1.4-6.9L1.6 9.3l7-.8z"/></svg><svg viewBox="0 0 24 24"><path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 6.9L12 17.8 5.4 21l1.4-6.9L1.6 9.3l7-.8z"/></svg><svg viewBox="0 0 24 24"><path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 6.9L12 17.8 5.4 21l1.4-6.9L1.6 9.3l7-.8z"/></svg><svg viewBox="0 0 24 24"><path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 6.9L12 17.8 5.4 21l1.4-6.9L1.6 9.3l7-.8z"/></svg><svg viewBox="0 0 24 24"><path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 6.9L12 17.8 5.4 21l1.4-6.9L1.6 9.3l7-.8z"/></svg></div>
+            <p>“Sending the invoice on WhatsApp right after billing — customers love it, and I look professional.”</p>
+            <div class="who"><span class="av">P</span><span><b>Pharmacy owner</b><small>Pharmacy / medical</small></span></div>
+          </div>
+        </div>
+      </div>
+      <button class="tnav next" id="tnext" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></button>
+      <div class="tdots" id="tdots"></div>
+    </div>
+  </div>
+</section>
+
+<!-- PRICING -->
+<section class="block" id="pricing">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="eyebrow" style="justify-content:center">Simple pricing</span>
+      <h2>Start free. Scale when your business does.</h2>
+      <p>Every plan begins with a 1-month free trial. Pay monthly, or pay up front and save more.</p>
+    </div>
+    <div style="text-align:center">
+      <div class="toggle reveal" id="toggle">
+        <button class="on" data-k="m">Monthly</button>
+        <button data-k="q">3 months <span class="save">-20%</span></button>
+        <button data-k="h">6 months <span class="save">-30%</span></button>
+        <button data-k="y">Yearly <span class="save">-50%</span></button>
+      </div>
+    </div>
+    <div class="pgrid">
+      <div class="pcard reveal" data-plan="starter"><h3>Starter</h3><div class="pdesc">Basic POS for small shops with essential billing.</div>
+        <div class="price">Let's talk</div><div class="bill">billed monthly</div>
+        <ul><li><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>1 location · 3 users</li><li><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>POS, inventory &amp; reports</li><li><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>Credit / Udhaar</li></ul>
+        <button type="button" class="pmore">See what's included <svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></button>
+        <a href="#contact" class="btn btn-light">Start free trial</a></div>
+      <div class="pcard pop reveal" data-plan="growth"><h3>Growth</h3><div class="pdesc">Powerful POS for growing stores that want more.</div>
+        <div class="price">Let's talk</div><div class="bill">billed monthly</div>
+        <ul><li><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>3 locations · 10 users</li><li><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>Offline mode</li><li><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>Wholesale + WhatsApp</li></ul>
+        <button type="button" class="pmore">See what's included <svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></button>
+        <a href="#contact" class="btn btn-primary">Register</a></div>
+      <div class="pcard reveal" data-plan="business"><h3>Business</h3><div class="pdesc">Complete solution with multi-branch &amp; desktop.</div>
+        <div class="price">Let's talk</div><div class="bill">billed monthly</div>
+        <ul><li><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>5 locations · 10 users</li><li><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>Desktop two-way sync</li><li><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>Multi-warehouse</li></ul>
+        <button type="button" class="pmore">See what's included <svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></button>
+        <a href="#contact" class="btn btn-light">Register</a></div>
+      <div class="pcard reveal" data-plan="pro"><h3>Pro</h3><div class="pdesc">Advanced POS for large, multi-branch businesses.</div>
+        <div class="price">Let's talk</div><div class="bill">billed monthly</div>
+        <ul><li><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>Unlimited locations &amp; users</li><li><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>HRM + Online Store</li><li><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>Priority support</li></ul>
+        <button type="button" class="pmore">See what's included <svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></button>
+        <a href="#contact" class="btn btn-light">Register</a></div>
+    </div>
+    <p class="price-note">Final pricing is tailored to your shop size — book a demo and we'll recommend the right plan.</p>
+  </div>
+</section>
+
+<!-- FAQ -->
+<section class="block soft" id="faq">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="eyebrow" style="justify-content:center">Questions</span>
+      <h2>Frequently asked</h2>
+      <p>Everything you need to know before you start.</p>
+    </div>
+    <div class="faq">
+      <details class="fq reveal" open><summary>Does it really work without internet?<svg class="ar" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></summary><div class="a">Yes. Techsols POS keeps billing with the internet or database down — sales are saved on the device with real invoice numbers and sync automatically, duplicate-free, the moment you reconnect.</div></details>
+      <details class="fq reveal"><summary>Can I use it on a desktop and on the web together?<svg class="ar" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></summary><div class="a">Absolutely. There's a dedicated desktop app per shop with its own local database, and a cloud web app — both stay in two-way sync, so sales, stock and payments flow in both directions.</div></details>
+      <details class="fq reveal"><summary>Does it handle wholesale (thok) and credit (udhaar)?<svg class="ar" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></summary><div class="a">Yes. Wholesale rates apply automatically by customer type or quantity break, and customer credit is tracked with pay-due at checkout and WhatsApp reminders.</div></details>
+      <details class="fq reveal"><summary>How do I send invoices to customers?<svg class="ar" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></summary><div class="a">Print on A4, 80mm or 58mm thermal, download a branded PDF, or send a free WhatsApp invoice link — no paid API needed.</div></details>
+      <details class="fq reveal"><summary>Can I run more than one shop?<svg class="ar" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></summary><div class="a">Yes. Each shop is fully isolated with its own branded subdomain, users and data. Multi-branch and multi-warehouse are supported on higher plans.</div></details>
+      <details class="fq reveal"><summary>Is there a free trial?<svg class="ar" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></summary><div class="a">Every plan starts with a 1-month free trial. Book a demo and we'll set up your shop and recommend the right plan for your size.</div></details>
+    </div>
+  </div>
+</section>
+
+
+<!-- FOOTER -->
+<footer>
+  <div class="wrap">
+    <div class="fcols">
+      <div>
+        <div class="logo" style="display:flex;align-items:center;gap:10px;font-family:'Plus Jakarta Sans';font-weight:800;font-size:21px"><span style="width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,#17b86a,#0f9d58);display:grid;place-items:center"><svg viewBox="0 0 24 24" style="width:20px;height:20px;stroke:#fff;fill:none;stroke-width:2.4"><path d="M6 4v16M6 12h9a4 4 0 0 1 4 4v4"/></svg></span> Techsols<span style="color:#ec407a">POS</span></div>
+        <p class="about">All-in-one POS, inventory &amp; billing — online, offline, and on your desktop. Built for the way local retail really works.</p>
+      </div>
+      <div><h5>Product</h5><ul><li><a href="#features">Features</a></li><li><a href="#modules">Modules</a></li><li><a href="#workflow">How it works</a></li><li><a href="#anywhere">Offline &amp; Desktop</a></li><li><a href="#pricing">Pricing</a></li></ul></div>
+      <div><h5>Business types</h5><ul><li><a href="#business">Kiryana &amp; General</a></li><li><a href="#business">Pharmacy / Medical</a></li><li><a href="#business">Mobile &amp; Electronics</a></li><li><a href="#business">Wholesale</a></li><li><a href="#business">Auto Parts</a></li></ul></div>
+      <div><h5>Company</h5><ul><li><a href="#contact">Book a demo</a></li><li><a href="mailto:info@techsolsint.com">Contact</a></li><li><a href="https://wa.me/">WhatsApp</a></li><li><a href="#">Support</a></li></ul></div>
+    </div>
+    <div class="fbot">
+      <span>© 2026 Techsols — all rights reserved.</span>
+      <span><a href="#">Privacy Policy</a> · <a href="#">Terms &amp; Conditions</a></span>
+    </div>
+  </div>
+</footer>
+
+<a href="https://wa.me/" class="chat"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 0 0-8.5 15.2L2 22l4.9-1.3A10 10 0 1 0 12 2zm0 2a8 8 0 0 1 0 16 8 8 0 0 1-4.1-1.1l-.3-.2-2.5.7.7-2.4-.2-.3A8 8 0 0 1 12 4z"/></svg> Chat</a>
+
+<!-- PLAN FEATURE POPUP -->
+<div class="pm-overlay" id="planModal" aria-hidden="true">
+  <div class="pm-box" role="dialog" aria-modal="true" aria-labelledby="pmTitle">
+    <button class="pm-x" id="pmClose" aria-label="Close">&times;</button>
+    <div class="pm-head">
+      <span class="pm-badge" id="pmBadge">Plan</span>
+      <h3 id="pmTitle">Plan</h3>
+      <div class="pm-limit" id="pmLimit"></div>
+      <p class="pm-desc" id="pmDesc"></p>
+    </div>
+    <div class="pm-cols">
+      <div class="pm-col">
+        <div class="pm-ct inc">Included <b id="pmIncN"></b></div>
+        <ul id="pmInc"></ul>
+      </div>
+      <div class="pm-col">
+        <div class="pm-ct exc">Not in this plan <b id="pmExcN"></b></div>
+        <ul id="pmExc"></ul>
+      </div>
+    </div>
+    <div class="pm-foot">
+      <span class="pm-note">Every plan starts with a 1-month free trial.</span>
+      <a href="#contact" class="btn btn-primary" id="pmCta">Register</a>
+    </div>
+  </div>
+</div>
+
+<script>
+  const burger=document.getElementById('burger');
+  burger&&burger.addEventListener('click',()=>{const n=document.querySelector('.nav-links');n.style.display=n.style.display==='flex'?'none':'flex';});
+  // pricing toggle (visual)
+  const tg=document.getElementById('toggle');
+  const labels={m:'billed monthly',q:'billed every 3 months · save 20%',h:'billed every 6 months · save 30%',y:'billed yearly · save 50%'};
+  tg&&tg.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{
+    tg.querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
+    document.querySelectorAll('.pcard .bill').forEach(el=>el.textContent=labels[b.dataset.k]);
+  }));
+  const io=new IntersectionObserver((es)=>{es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target);}})},{threshold:.1});
+  document.querySelectorAll('.reveal').forEach((el,i)=>{el.style.transitionDelay=(i%6*55)+'ms';io.observe(el);});
+
+  // scroll progress + nav shadow
+  const nav=document.querySelector('header.nav'), bar=document.getElementById('progress');
+  function onScroll(){
+    const h=document.documentElement, max=h.scrollHeight-h.clientHeight;
+    bar.style.width=(max>0?(h.scrollTop/max*100):0)+'%';
+    nav.classList.toggle('scrolled', h.scrollTop>8);
+  }
+  window.addEventListener('scroll',onScroll,{passive:true}); onScroll();
+
+  // active menu highlight
+  const navlinks=[...document.querySelectorAll('.nav-links a')], amap={};
+  navlinks.forEach(a=>amap[a.getAttribute('href').slice(1)]=a);
+  const spy=new IntersectionObserver((es)=>{es.forEach(e=>{if(e.isIntersecting){const l=amap[e.target.id];if(l){navlinks.forEach(x=>x.classList.remove('active'));l.classList.add('active');}}})},{rootMargin:'-45% 0px -50% 0px'});
+  Object.keys(amap).forEach(id=>{const el=document.getElementById(id);if(el)spy.observe(el);});
+
+  // plan feature popup — shows what each plan can / can't access
+  (function(){
+    const modal=document.getElementById('planModal');
+    if(!modal) return;
+    const ORDER=['starter','growth','business','pro'];
+    const PLANS={
+      starter :{name:'Starter', limit:'1 location · 3 users',        desc:'Basic POS for small shops with essential billing.'},
+      growth  :{name:'Growth',  limit:'3 locations · 10 users',      desc:'Powerful POS for growing stores that want more.'},
+      business:{name:'Business',limit:'5 locations · 10 users',      desc:'Complete solution with multi-branch & desktop.'},
+      pro     :{name:'Pro',     limit:'Unlimited locations & users', desc:'Advanced POS for large, multi-branch businesses.'}
+    };
+    // min = the lowest plan that unlocks the feature
+    const FEATURES=[
+      {t:'Quick Sale + full POS screen',               min:'starter'},
+      {t:'Inventory & stock control',                  min:'starter'},
+      {t:'Dashboard & reports',                        min:'starter'},
+      {t:'Customers & Credit (Udhaar)',                min:'starter'},
+      {t:'A4 / 80mm / 58mm receipts',                  min:'starter'},
+      {t:'Purchases & suppliers',                      min:'growth'},
+      {t:'Offline mode (keep selling with no internet)',min:'growth'},
+      {t:'Wholesale (thok) pricing',                   min:'growth'},
+      {t:'WhatsApp invoice',                           min:'growth'},
+      {t:'Sale returns & recycle bin',                 min:'growth'},
+      {t:'Desktop app + two-way sync',                 min:'business'},
+      {t:'Multi-warehouse & transfers',                min:'business'},
+      {t:'Pay-by-QR (Easypaisa / JazzCash / Raast)',   min:'business'},
+      {t:'HRM & Payroll',                              min:'pro'},
+      {t:'Online Store & shipments',                   min:'pro'},
+      {t:'Priority support',                           min:'pro'}
+    ];
+    const YES='<svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>';
+    const NO ='<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+    const el=id=>document.getElementById(id);
+    function open(key){
+      const p=PLANS[key], pi=ORDER.indexOf(key);
+      el('pmBadge').textContent=p.name+' plan';
+      el('pmTitle').textContent=p.name;
+      el('pmLimit').textContent=p.limit;
+      el('pmDesc').textContent=p.desc;
+      const inc=el('pmInc'), exc=el('pmExc'); inc.innerHTML=''; exc.innerHTML='';
+      let nInc=0,nExc=0;
+      FEATURES.forEach(f=>{
+        const ok=pi>=ORDER.indexOf(f.min), li=document.createElement('li');
+        if(ok){ li.className='yes'; li.innerHTML=YES+f.t; inc.appendChild(li); nInc++; }
+        else  { li.className='no';  li.innerHTML=NO+f.t+' <span class="pm-from">from '+PLANS[f.min].name+'</span>'; exc.appendChild(li); nExc++; }
+      });
+      el('pmIncN').textContent='('+nInc+')';
+      el('pmExcN').textContent='('+nExc+')';
+      if(nExc===0){ exc.innerHTML='<li class="pm-allin">🎉 Everything is included — nothing left out.</li>'; el('pmExcN').textContent=''; }
+      el('pmCta').textContent = key==='starter' ? 'Start free trial' : 'Register';
+      modal.classList.add('open'); modal.setAttribute('aria-hidden','false');
+      document.body.style.overflow='hidden';
+    }
+    function close(){ modal.classList.remove('open'); modal.setAttribute('aria-hidden','true'); document.body.style.overflow=''; }
+    document.querySelectorAll('.pcard[data-plan]').forEach(card=>{
+      card.addEventListener('click',e=>{ if(e.target.closest('.btn')) return; open(card.dataset.plan); });
+    });
+    el('pmClose').addEventListener('click',close);
+    modal.addEventListener('click',e=>{ if(e.target===modal) close(); });
+    document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&modal.classList.contains('open')) close(); });
+  })();
+
+  // testimonials — continuous seamless auto-loop (marquee)
+  (function(){
+    const track=document.getElementById('ttrack');
+    if(!track) return;
+    // duplicate the card set so the loop is seamless at translateX(-50%)
+    const originals=[...track.children];
+    originals.forEach(c=>track.appendChild(c.cloneNode(true)));
+    // keep a constant scroll speed (~55px/sec) regardless of how many cards
+    function setSpeed(){
+      const setWidth=track.scrollWidth/2;            // width of one copy
+      track.style.animationDuration=(setWidth/55)+'s';
+    }
+    setSpeed();
+    window.addEventListener('resize',setSpeed);
+  })();
+</script>
+
+</body>
+</html>

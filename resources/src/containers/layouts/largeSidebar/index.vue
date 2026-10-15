@@ -1,0 +1,157 @@
+<template>
+  <div class="app-admin-wrap layout-sidebar-large clearfix" :class="{ 'has-sa-bar': isSuperAdmin }">
+    <top-nav />
+
+    <!-- Dedicated super-admin navbar (second row), platform super-admin only -->
+    <super-admin-bar v-if="isSuperAdmin" />
+
+    <!-- Impersonation banner: shows a Return-to-super-admin button while impersonating -->
+    <div v-if="impersonatingCompany"
+         style="position:fixed;top:0;left:0;right:0;z-index:1100;background:#ffb300;color:#212529;
+                padding:6px 16px;text-align:center;font-size:13px;font-weight:600;box-shadow:0 2px 6px rgba(0,0,0,.2);">
+      👤 You are impersonating <b>{{ impersonatingCompany }}</b>
+      <button @click="returnToSuperAdmin"
+              style="margin-left:14px;background:#212529;color:#fff;border:none;border-radius:14px;
+                     padding:4px 14px;font-size:12px;font-weight:600;cursor:pointer;">
+        ← Return to Super Admin
+      </button>
+    </div>
+
+    <!-- Session-expired banner (Phase 5): shown on reconnect when the token expired while offline
+         sales are still queued. The queued sales are safe and upload after re-login. -->
+    <div v-if="sessionExpired"
+         style="position:fixed;top:0;left:0;right:0;z-index:1100;background:#d9534f;color:#fff;
+                padding:8px 16px;text-align:center;font-size:13px;font-weight:600;box-shadow:0 2px 6px rgba(0,0,0,.2);">
+      🔒 Your session has expired.
+      <template v-if="sessionExpiredPending">
+        <b>{{ sessionExpiredPending }}</b> offline sale(s) are saved and will upload after you sign in.
+      </template>
+      <template v-else>Please sign in again to continue.</template>
+      <button @click="goSignIn"
+              style="margin-left:14px;background:#fff;color:#d9534f;border:none;border-radius:14px;
+                     padding:4px 14px;font-size:12px;font-weight:700;cursor:pointer;">
+        Sign in
+      </button>
+    </div>
+
+    <sidebar />
+
+    <main>
+      <div
+        :class="{ 'sidenav-open': getSideBarToggleProperties.isSideNavOpen }"
+        class="main-content-wrap d-flex flex-column flex-grow-1"
+      >
+        <transition name="page" mode="out-in">
+          <router-view />
+        </transition>
+
+        <div class="flex-grow-1"></div>
+        <appFooter />
+      </div>
+    </main>
+  </div>
+</template>
+
+<script>
+import Sidebar from "./Sidebar";
+import TopNav from "./TopNav";
+import SuperAdminBar from "./SuperAdminBar";
+import appFooter from "../common/footer";
+import axios from "axios";
+import { mapGetters, mapActions } from "vuex";
+
+export default {
+  components: {
+    Sidebar,
+    TopNav,
+    SuperAdminBar,
+    appFooter,
+  },
+  data() {
+    return {
+      impersonatingCompany: localStorage.getItem("impersonating_company") || null,
+    };
+  },
+  computed: {
+    ...mapGetters(["getSideBarToggleProperties", "currentUser"]),
+    isSuperAdmin() { return !!(this.currentUser && this.currentUser.is_super_admin); },
+    sessionExpired() { return this.$store.getters["offline/offlineSessionExpired"]; },
+    sessionExpiredPending() { return this.$store.getters["offline/offlineSessionExpiredPending"]; },
+  },
+  methods: {
+    goSignIn() { window.location.href = "/login"; },
+    returnToSuperAdmin() {
+      axios.post("/super-admin/stop-impersonate", {}, { baseURL: '' }).then(({ data }) => {
+        localStorage.removeItem("impersonating_company");
+        this.impersonatingCompany = null;
+        window.location.href = (data && data.redirect) || "/app/super-admin/companies";
+      }).catch(() => {
+        // even if the session already expired, clear the flag and go back
+        localStorage.removeItem("impersonating_company");
+        window.location.href = "/app/super-admin/companies";
+      });
+    },
+  },
+};
+</script>
+<style>
+/* ---- Horizontal top menu mode ----
+   The main navigation now lives in the top header (TopMenu.vue). Hide the old
+   left sidebar entirely and let the content use the full width. */
+.layout-sidebar-large .sidebar-left,
+.layout-sidebar-large .sidebar-left-secondary,
+.layout-sidebar-large .sidebar-overlay {
+  display: none !important;
+}
+/* Hamburger toggled the sidebar — no sidebar now, so remove it. */
+.layout-sidebar-large .main-header .menu-toggle {
+  display: none !important;
+}
+/* Content is always full width; the sidenav-open shrink no longer applies. */
+.layout-sidebar-large .main-content-wrap,
+.layout-sidebar-large .main-content-wrap.sidenav-open {
+  width: 100% !important;
+}
+/* Modest fixed gap between the menu and the right-side group (not a growing
+   spacer — that's what pushed the cluster to the far edge and left a big hole). */
+.layout-sidebar-large .main-header .hm-spacer {
+  flex: 0 0 28px;
+}
+/* Keep the brand logo compact so the menu has room. */
+.layout-sidebar-large .main-header .logo { width: auto; padding: 0 8px; flex: 0 0 auto; }
+.layout-sidebar-large .main-header .logo img { width: 46px; height: 46px; }
+
+/* Keep the whole header on ONE row and pack items LEFT (the theme's default
+   justify-content:space-between is what sprayed big gaps between the logo, the
+   menu and the utilities). Logo + menu sit tight on the left; the utility
+   cluster is pinned to the right. */
+.layout-sidebar-large .main-header { flex-wrap: nowrap; justify-content: flex-start; }
+.layout-sidebar-large .main-header .header-part-right {
+  margin-left: auto;        /* pin the utility cluster (Online/POS/bell/avatar) to the far right */
+  flex: 0 0 auto;           /* never shrink or wrap it */
+}
+.layout-sidebar-large .main-header .sa-company-switcher,
+.layout-sidebar-large .main-header .sa-admin-menu { flex: 0 0 auto; }
+/* Compact the super-admin "Super Admin" pill to match "Select Site". */
+.main-header .sa-admin-menu > .btn.dropdown-toggle,
+.main-header .sa-admin-menu > button.dropdown-toggle {
+  padding: 8px 16px !important;
+  border-radius: 40px !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  height: auto !important;
+  display: inline-flex !important;
+  align-items: center !important;
+}
+.main-header .sa-admin-menu .dropdown-menu {
+  border-radius: 12px; padding: 6px 0; min-width: 210px;
+  box-shadow: 0 6px 20px rgba(0,0,0,.12);
+}
+.main-header .sa-admin-menu .dropdown-item { padding: 8px 16px; }
+/* Compact the super-admin "Select Site" pill so it fits alongside the menu. */
+.main-header .sa-company-switcher > .btn.dropdown-toggle,
+.main-header .sa-company-switcher > button.dropdown-toggle {
+  padding: 8px 16px !important;
+  font-size: 13px !important;
+}
+</style>

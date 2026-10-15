@@ -1,0 +1,55 @@
+# Dependencies (rebuilt via composer / npm)
+/vendor
+/node_modules
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+/storage/*.key
+/storage/oauth-*.key
+auth.json
+
+# Laravel runtime
+/bootstrap/cache/*
+!/bootstrap/cache/.gitignore
+/storage/framework/cache/*
+/storage/framework/sessions/*
+/storage/framework/views/*
+/storage/framework/testing/*
+/storage/logs/*
+/storage/app/public/*
+/storage/debugbar
+/public/hot
+/public/storage
+/public/dist
+
+# Desktop build artifacts (huge: engine, phpdesktop, mariadb, .exe installers, logs)
+/deploy/desktop/build/
+/deploy/desktop/*.zip
+
+# OTA release zips + per-site installer/seed artifacts (large, generated)
+/storage/app/code-updates/
+/storage/app/desktop/
+
+# Misc
+*.log
+.phpunit.result.cache
+.DS_Store
+Thumbs.db
+npm-debug.log
+yarn-error.log
+/.idea
+/.vscode
+/storage/app/license/
+
+# --- NEVER PUBLISH: secrets, internal notes, DB dumps ---
+# Internal dev notes that contain prod SSH password, server IP, admin passwords, etc.
+waqar.md
+ham.md
+quary/submain.md
+.claude/settings.local.json
+# Database dumps (real customer/shop data) — not needed to run the app
+*.sql
+*.sql.counts
+/deploy/backups/
