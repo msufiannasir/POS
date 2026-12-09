@@ -38,6 +38,50 @@ return [
         'nav'   => ['pos'],
         'paths' => ['pos', 'pos_settings'],
     ],
+    // Phone "Sell here" sales require cashier approval instead of completing directly. Seeded OFF
+    // for existing shops (opt-in): when OFF, phone sales complete as before and the Mobile Sale tab
+    // is hidden; when ON, phone checkouts become pending requests the cashier approves.
+    'mobile_sale_approval' => [
+        'label' => 'Mobile Sale approval',
+        'group' => 'mobile',
+        'nav'   => ['mobile_sales'],
+        'paths' => ['mobile-sales'],
+    ],
+    // Which MODES show on the paired phone's scanner (/m). UI-only toggles (the mobile endpoints
+    // stay gated by phone_scanner). Default ON (opt-out) — super-admin hides a mode per shop in
+    // Feature Control.
+    'mobile_send_to_bill' => [
+        'label' => 'Mobile: Send to bill',
+        'group' => 'mobile',
+        'nav'   => [],
+        'paths' => [],
+    ],
+    'mobile_sell_here' => [
+        'label' => 'Mobile: Sell here',
+        'group' => 'mobile',
+        'nav'   => [],
+        'paths' => [],
+    ],
+    'mobile_add_product' => [
+        'label' => 'Mobile: Add product',
+        'group' => 'mobile',
+        'nav'   => [],
+        'paths' => [],
+    ],
+    'mobile_scan_bill' => [
+        'label' => 'Mobile: Scan bill',
+        'group' => 'mobile',
+        'nav'   => [],
+        'paths' => [],
+    ],
+    // UI-only: show/hide the AI Voice Assistant mic on the phone companion. The backend endpoint
+    // + desktop mic stay gated by 'voice_assistant' (the master toggle).
+    'mobile_voice_assistant' => [
+        'label' => 'Mobile: AI Voice Assistant',
+        'group' => 'mobile',
+        'nav'   => [],
+        'paths' => [],
+    ],
     'purchases' => [
         'label' => 'Purchases',
         'nav'   => ['purchases'],
@@ -57,6 +101,15 @@ return [
         'label' => 'Purchases Return',
         'nav'   => ['purchase_return'],
         'paths' => ['returns/purchase', 'return_purchase_pdf', 'payment/returns_purchase'],
+    ],
+    // Unified Return & Exchange: one Quick-Sale screen that returns items + sells
+    // replacement/additional items + settles the net money in a single atomic action.
+    // Launched from the Quick Sale Sales popup (no dedicated nav item); the backend
+    // endpoint pos/exchange is the gated boundary. Defaults ON (opt-out).
+    'exchange' => [
+        'label' => 'Return & Exchange',
+        'nav'   => [],
+        'paths' => ['pos/exchange'],
     ],
     'adjustments' => [
         'label' => 'Stock Adjustment',
@@ -109,6 +162,7 @@ return [
     // matching FEATURE_ROUTE_MAP entries in router.js block client-side navigation.
     'phone_scanner' => [
         'label' => 'Phone Scanner (Connect a phone)',
+        'group' => 'mobile',
         'nav'   => ['connect_phone'],
         'paths' => ['mobile', 'scan', 'my/pairing-token', 'my/mobile-devices'],
     ],
@@ -135,6 +189,11 @@ return [
         'nav'   => [],
         'paths' => ['bill_scanner'],
     ],
+    'voice_assistant' => [
+        'label' => 'AI Voice Assistant',
+        'nav'   => [],
+        'paths' => ['ai_assistant'],
+    ],
 
     // ---- POS behaviours (UI-only gates, like credit_delete) ----
     // No nav/paths: these aren't menu sections or dedicated endpoints — they're inline POS
@@ -156,6 +215,7 @@ return [
     ],
     'payment_proof' => [
         'label' => 'Payment proof photo',
+        'group' => 'mobile',
         'nav'   => [],
         'paths' => [],
     ],
@@ -169,6 +229,7 @@ return [
     // shop in Feature Control; when enabled the shop admin can see what each paired phone did.
     'mobile_monitor' => [
         'label' => 'Mobile Activity Monitor',
+        'group' => 'mobile',
         'nav'   => ['mobile_activity'],
         'paths' => ['my/mobile-activity'],
     ],
@@ -179,6 +240,7 @@ return [
     // up to the super-admin in Feature Control.
     'customer_pricecheck' => [
         'label' => 'Customer QR price-check',
+        'group' => 'mobile',
         'nav'   => ['customer_qr'],
         'paths' => ['my/shop-qr', 'my/customer-scans'],
     ],

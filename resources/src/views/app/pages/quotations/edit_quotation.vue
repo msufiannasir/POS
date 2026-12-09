@@ -264,6 +264,10 @@
                         <td>{{currentUser.currency}} {{quote.shipping.toFixed(2)}}</td>
                       </tr>
                       <tr>
+                        <td class="bold">Carriage Fee</td>
+                        <td>{{currentUser.currency}} {{(parseFloat(quote.carriage_fee) || 0).toFixed(2)}}</td>
+                      </tr>
+                      <tr>
                         <td>
                           <span class="font-weight-bold">{{$t('Total')}}</span>
                         </td>
@@ -398,6 +402,24 @@
                             ]"
                       ></v-select>
                       <b-form-invalid-feedback>{{ errors[0] }}</b-form-invalid-feedback>
+                    </b-form-group>
+                  </validation-provider>
+                </b-col>
+
+                <!-- Carriage Fee -->
+                <b-col lg="4" md="4" sm="12" class="mb-3" v-if="currentUserPermissions && currentUserPermissions.includes('edit_tax_discount_shipping_quotation')">
+                  <validation-provider name="Carriage Fee" :rules="{ regex: /^\d*\.?\d*$/}" v-slot="validationContext">
+                    <b-form-group label="Carriage Fee">
+                      <b-input-group :append="currentUser.currency">
+                        <b-form-input
+                          :state="getValidationState(validationContext)"
+                          aria-describedby="CarriageFee-feedback"
+                          label="Carriage Fee"
+                          v-model.number="quote.carriage_fee"
+                          @keyup="keyup_Carriage()"
+                        ></b-form-input>
+                      </b-input-group>
+                      <b-form-invalid-feedback id="CarriageFee-feedback">{{ validationContext.errors[0] }}</b-form-invalid-feedback>
                     </b-form-group>
                   </validation-provider>
                 </b-col>
@@ -630,6 +652,7 @@ export default {
         tax_rate: 0,
         TaxNet: 0,
         shipping: 0,
+        carriage_fee: 0,
         discount: 0,
         discount_percent: 0,
         discount_flat: 0,
@@ -832,23 +855,24 @@ export default {
             this.timer = null;
       }
 
-      if (this.search_input.length < 2) {
+      // Search on a SINGLE letter, snappy debounce + null-safe filters — same as Quick Sale.
+      if (this.search_input.length < 1) {
 
         return this.product_filter= [];
       }
       if (this.quote.warehouse_id != "" &&  this.quote.warehouse_id != null) {
         this.timer = setTimeout(() => {
-          const product_filter = this.products.filter(product => product.code === this.search_input || product.barcode.includes(this.search_input));
-            if(product_filter.length === 1){
-                this.SearchProduct(product_filter[0])
+          const term = this.search_input;
+          const exact = this.products.filter(product => product.code === term || (product.barcode && product.barcode.includes(term)));
+            if(exact.length === 1){
+                this.SearchProduct(exact[0])
             }else{
-                this.product_filter=  this.products.filter(product => {
-                  return (
-                    product.name.toLowerCase().includes(this.search_input.toLowerCase()) ||
-                    product.code.toLowerCase().includes(this.search_input.toLowerCase()) ||
-                    product.barcode.toLowerCase().includes(this.search_input.toLowerCase())
-                    );
-                });
+                const t = term.toLowerCase();
+                this.product_filter = this.products.filter(product =>
+                    (product.name && product.name.toLowerCase().includes(t)) ||
+                    (product.code && product.code.toLowerCase().includes(t)) ||
+                    (product.barcode && product.barcode.toLowerCase().includes(t))
+                );
 
                 // Check if product_filter is empty and show alert
                 if (this.product_filter.length <= 0) {
@@ -859,7 +883,7 @@ export default {
                   );
                 }
             }
-        }, 800);
+        }, 250);
       } else {
         this.makeToast(
           "warning",
@@ -1016,6 +1040,12 @@ export default {
 
     //---------- keyup Shipping
 
+    keyup_Carriage() {
+      if (isNaN(this.quote.carriage_fee) || this.quote.carriage_fee === '') {
+        this.quote.carriage_fee = 0;
+      }
+      this.Calcul_Total();
+    },
     keyup_Shipping() {
       if (isNaN(this.quote.shipping)) {
         this.quote.shipping = 0;
@@ -1102,7 +1132,7 @@ export default {
         (total_without_discount * this.quote.tax_rate) / 100
       );
       this.GrandTotal = parseFloat(
-        total_without_discount + this.quote.TaxNet + this.quote.shipping
+        total_without_discount + this.quote.TaxNet + this.quote.shipping + (parseFloat(this.quote.carriage_fee) || 0)
       );
 
       var grand_total =  this.GrandTotal.toFixed(2);
@@ -1181,6 +1211,7 @@ export default {
           TaxNet: this.quote.TaxNet?this.quote.TaxNet:0,
           discount: this.quote.discount?this.quote.discount:0,
           shipping: this.quote.shipping?this.quote.shipping:0,
+          carriage_fee: this.quote.carriage_fee?this.quote.carriage_fee:0,
           details: this.details
         };
 

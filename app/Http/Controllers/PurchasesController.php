@@ -735,6 +735,9 @@ class PurchasesController extends BaseController
                     'restore_data' => json_encode($snapshot),
                 ]);
 
+                // AUDIT: deleting a purchase was never logged — record who did it (activity log).
+                \App\Models\ActivityLog::record('purchase.delete', 'Deleted purchase ' . ($current_Purchase->Ref ?? ('#' . $id)) . ' — ' . round($current_Purchase->GrandTotal ?? 0, 2), 'purchase', $id, true, ['ref' => $current_Purchase->Ref ?? null, 'amount' => $current_Purchase->GrandTotal ?? null]);
+
                 $Payment_purchase_data = PaymentPurchase::where('purchase_id', $id)->get();
                 foreach($Payment_purchase_data as $Payment_purchase){
                    $account = Account::find($Payment_purchase->account_id);
@@ -961,6 +964,9 @@ class PurchasesController extends BaseController
                         'deleted_at'   => Carbon::now(),
                         'restore_data' => json_encode($snapshot),
                     ]);
+
+                    // AUDIT: log each bulk-deleted purchase (previously unlogged).
+                    \App\Models\ActivityLog::record('purchase.delete', 'Deleted purchase ' . ($current_Purchase->Ref ?? ('#' . $purchase_id)) . ' — ' . round($current_Purchase->GrandTotal ?? 0, 2), 'purchase', $purchase_id, true, ['ref' => $current_Purchase->Ref ?? null, 'amount' => $current_Purchase->GrandTotal ?? null, 'bulk' => true]);
 
                     $Payment_purchase_data = PaymentPurchase::where('purchase_id', $purchase_id)->get();
                     foreach($Payment_purchase_data as $Payment_purchase){

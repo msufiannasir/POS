@@ -53,6 +53,12 @@ class SalesController extends BaseController
     {
         // dd($request);
         $this->authorizeForUser($request->user('api'), 'view', Sale::class);
+
+        // Retention: delete stored invoice PDF copies older than 30 days (once/day — the Hostinger
+        // cron is empty, so the scheduled invoices:purge wouldn't fire on its own). The invoice
+        // always re-generates from the sale, so nothing is lost and the server's disk stays flat.
+        \App\Support\SaleInvoicePurge::runOncePerDay();
+
         $role = Auth::user()->roles()->first();
         $view_records = Role::findOrFail($role->id)->inRole('record_view');
         // How many items do you want to display.
@@ -108,15 +114,18 @@ class SalesController extends BaseController
         // Search With Multiple Param
             ->where(function ($query) use ($request) {
                 return $query->when($request->filled('search'), function ($query) use ($request) {
-                    return $query->where('Ref', 'LIKE', "%{$request->search}%")
+                    return $query->where('Ref', 'LIKE', "%{$request->search}%")          // invoice number
                         ->orWhere('statut', 'LIKE', "%{$request->search}%")
                         ->orWhere('GrandTotal', $request->search)
                         ->orWhere('payment_statut', 'like', "%{$request->search}%")
                         ->orWhere('shipping_status', 'like', "%{$request->search}%")
-                        ->orWhere('customer_name', 'LIKE', "%{$request->search}%")
+                        ->orWhere('customer_name', 'LIKE', "%{$request->search}%")       // name typed on the sale
+                        ->orWhere('customer_phone', 'LIKE', "%{$request->search}%")      // phone typed on the sale
                         ->orWhere(function ($query) use ($request) {
                             return $query->whereHas('client', function ($q) use ($request) {
-                                $q->where('name', 'LIKE', "%{$request->search}%");
+                                $q->where('name', 'LIKE', "%{$request->search}%")        // linked customer name
+                                  ->orWhere('phone', 'LIKE', "%{$request->search}%")     // linked customer mobile
+                                  ->orWhere('code', 'LIKE', "%{$request->search}%");     // linked customer code
                             });
                         })
                         ->orWhere(function ($query) use ($request) {
@@ -150,6 +159,7 @@ class SalesController extends BaseController
             $item['Ref'] = $Sale['Ref'];
             // Null-safe: a missing/scoped-out relation must never 500 the whole list.
             $item['created_by'] = optional($Sale->user)->username;
+            $item['sold_by_label'] = $Sale['sold_by_label'] ?: '';   // e.g. "📱 Hamza" for a mobile sale
             $item['statut'] = $Sale['statut'];
             $item['shipping_status'] =  $Sale['shipping_status'];
             $item['discount'] = $Sale['discount'];
@@ -222,6 +232,8 @@ class SalesController extends BaseController
             // (otherwise the tenant scope hides them once a site is selected). No-op
             // for normal tenant users.
             \App\Support\Tenant::ensureBoundFromWarehouse($request->warehouse_id);
+            // Shop setting: when ON, a sale may exceed stock (stock goes negative). Default OFF.
+            $allowNegativeStock = (bool) \App\Models\PosSetting::current()->allow_negative_stock;
 
             $helpers = new helpers();
             $order = new Sale;
@@ -316,10 +328,10 @@ class SalesController extends BaseController
                             ? $value['quantity'] / $unit->operator_value
                             : $value['quantity'] * $unit->operator_value;
 
-                        // Oversell guard: never let a completed sale drive stock
-                        // negative. Abort (rolls back the whole sale) with the
-                        // offending product named.
-                        if ($qte_change - $product_warehouse->qte > 1e-6) {
+                        // Oversell guard: never let a completed sale drive stock negative —
+                        // UNLESS the shop enabled "Allow Negative Stock / Sales" (then stock may
+                        // go negative). Default behaviour (OFF) is unchanged.
+                        if (!$allowNegativeStock && ($qte_change - $product_warehouse->qte > 1e-6)) {
                             $prod = \App\Models\Product::find($value['product_id']);
                             $pname = $prod ? $prod->name : ('#' . $value['product_id']);
                             throw \Illuminate\Validation\ValidationException::withMessages([
@@ -1089,6 +1101,15 @@ class SalesController extends BaseController
                         'restore_data'    => json_encode($snapshot),
                     ]);
 
+                    // AUDIT: bulk-deleting a sale is as sensitive as a single delete — record WHO did
+                    // it (this path was previously unlogged, so bulk deletes never reached the log).
+                    \App\Models\ActivityLog::record(
+                        'sale.delete',
+                        'Deleted sale ' . ($current_Sale->Ref ?? ('#' . $sale_id)) . ' — ' . round($current_Sale->GrandTotal ?? 0, 2),
+                        'sale', $sale_id, true,
+                        ['ref' => $current_Sale->Ref ?? null, 'amount' => $current_Sale->GrandTotal ?? null, 'bulk' => true]
+                    );
+
 
                     $Payment_Sale_data = PaymentSale::where('sale_id', $sale_id)->get();
                     foreach($Payment_Sale_data as $Payment_Sale){
@@ -1170,6 +1191,7 @@ class SalesController extends BaseController
         $sale_details['paid_amount'] = number_format($sale_data->paid_amount, 2, '.', '');
         $sale_details['due'] = number_format($sale_details['GrandTotal'] - $sale_details['paid_amount'], 2, '.', '');
         $sale_details['payment_status'] = $sale_data->payment_statut;
+        $sale_details['sold_by_label'] = $sale_data->sold_by_label ?: '';   // "📱 Hamza" for a mobile sale
 
         if (SaleReturn::where('sale_id', $id)->where('deleted_at', '=', null)->exists()) {
             $sellReturn = SaleReturn::where('sale_id', $id)->where('deleted_at', '=', null)->first();
@@ -1266,6 +1288,7 @@ class SalesController extends BaseController
         $item['id'] = $sale->id;
         $item['Ref'] = $sale->Ref;
         $item['date'] = $sale->date;
+        $item['sold_by_label'] = $sale->sold_by_label ?: '';
         // Extreme Performance
         $item['customer_name'] = $sale->customer_name;
         $item['customer_phone'] = $sale->customer_phone;
@@ -1348,6 +1371,12 @@ class SalesController extends BaseController
         $settings = Setting::where('deleted_at', '=', null)->first();
         $pos_settings = PosSetting::current();
         $symbol = $helpers->Get_Currency_Code();
+
+        // Payment-proof photos attached to this sale → public URLs so the on-screen/print invoice shows them (images only).
+        $item['proofs'] = \App\Models\CreditAttachment::where('type', 'sale')->where('ref_id', $id)
+            ->orderBy('id')->pluck('file_path')
+            ->filter(fn ($f) => preg_match('/\.(jpe?g|png|gif|webp|bmp)$/i', (string) $f))
+            ->map(fn ($f) => url('images/credit_proofs/' . $f))->values()->all();
 
         return response()->json([
             'symbol' => $symbol,
@@ -1457,6 +1486,40 @@ class SalesController extends BaseController
     {
         $this->authorizeForUser($request->user('api'), 'view', Sale::class);
 
+        return $this->renderSalePdf($id)->download('sale.pdf');
+    }
+
+    /**
+     * PUBLIC, SIGNED invoice download — the link we put in the WhatsApp message. The customer taps
+     * it on their phone and the branded invoice is generated ON THE FLY and streamed as a download;
+     * NOTHING is written to the server's disk (keeps storage flat). No login required — the 'signed'
+     * middleware validates the HMAC signature, so the link authorises exactly this one sale and
+     * other invoices can't be guessed/enumerated. The tenant is bound from the sale's own company so
+     * the invoice carries that shop's branding / currency / settings.
+     */
+    public function public_invoice(Request $request, $id)
+    {
+        // Public request → no tenant bound. Load the sale across all companies (the signed URL is
+        // the authorisation), then bind its company so renderSalePdf()'s settings/currency/proof
+        // lookups resolve for the right shop.
+        $sale = Sale::allCompanies()->whereNull('deleted_at')->findOrFail($id);
+        if (!empty($sale->company_id)) {
+            $co = \App\Models\Company::find($sale->company_id);
+            if ($co) {
+                app()->instance('currentCompany', $co);
+            }
+        }
+
+        $name = 'Invoice-' . (preg_replace('/[^A-Za-z0-9_-]+/', '', (string) $sale->Ref) ?: $id) . '.pdf';
+        // download() => Content-Disposition: attachment, so the phone saves the file.
+        return $this->renderSalePdf($id)->download($name);
+    }
+
+    // Build the branded invoice PDF (dompdf) for a sale and return the PDF object. Shared by the
+    // download endpoint (Sale_PDF), the on-screen preview, and the stored-copy writer so the exact
+    // same invoice is produced everywhere.
+    private function renderSalePdf($id)
+    {
         $details = array();
         $helpers = new helpers();
         $sale_data = Sale::with('details.product.unitSale')
@@ -1551,11 +1614,22 @@ class SalesController extends BaseController
         $settings = Setting::where('deleted_at', '=', null)->first();
         $symbol = $helpers->Get_Currency_Code();
 
+        // Payment-proof photos attached to this sale → absolute file paths so dompdf can embed them.
+        // Images only (dompdf can't embed a PDF as an <img>).
+        $proofs = \App\Models\CreditAttachment::where('type', 'sale')->where('ref_id', $id)
+            ->orderBy('id')->get(['file_path'])
+            ->map(function ($a) {
+                if (!preg_match('/\.(jpe?g|png|gif|webp|bmp)$/i', (string) $a->file_path)) return null;
+                $p = public_path('images/credit_proofs/' . $a->file_path);
+                return is_file($p) ? $p : null;
+            })->filter()->values()->all();
+
         $Html = view('pdf.sale_pdf', [
             'symbol' => $symbol,
             'setting' => $settings,
             'sale' => $sale,
             'details' => $details,
+            'proofs' => $proofs,
         ])->render();
 
         $arabic = new Arabic();
@@ -1567,8 +1641,55 @@ class SalesController extends BaseController
         }
 
         $pdf = PDF::loadHTML($Html);
-        return $pdf->download('sale.pdf');
+        return $pdf;
 
+    }
+
+    // Absolute path where a sale's stored invoice copy lives (private, under storage/app — NOT public).
+    // Company-scoped folder so one shop can never reach another shop's saved invoice.
+    private function saleInvoicePath($sale)
+    {
+        $dir = storage_path('app/sale_invoices/' . (int) $sale->company_id);
+        if (!is_dir($dir)) { @mkdir($dir, 0775, true); }
+        return $dir . '/sale-' . (int) $sale->id . '.pdf';
+    }
+
+    // Preview / store the invoice PDF for a sale. Renders the branded invoice, SAVES a private copy
+    // on the server (so it can later be re-opened or discarded), and streams it inline so the POS can
+    // show it on screen. The cashier can then download/share it or Discard the saved copy.
+    public function sale_invoice_view(Request $request, $id)
+    {
+        $this->authorizeForUser($request->user('api'), 'view', Sale::class);
+
+        // Tenant global scope on Sale makes this 404 for another company's sale.
+        $sale = Sale::where('deleted_at', '=', null)->findOrFail($id);
+
+        $pdf   = $this->renderSalePdf($id);
+        $bytes = $pdf->output();
+
+        // Save a private copy (overwrite any previous copy for this sale).
+        @file_put_contents($this->saleInvoicePath($sale), $bytes);
+
+        return response($bytes, 200, [
+            'Content-Type'        => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="Sale-' . (int) $id . '.pdf"',
+            'Cache-Control'       => 'private, max-age=0, no-store',
+        ]);
+    }
+
+    // Discard (delete) the server-stored invoice copy for a sale. The invoice can always be
+    // re-generated on demand from the sale, so this only removes the saved file — it never
+    // touches the sale itself.
+    public function sale_invoice_discard(Request $request, $id)
+    {
+        $this->authorizeForUser($request->user('api'), 'view', Sale::class);
+
+        $sale = Sale::where('deleted_at', '=', null)->findOrFail($id);
+        $path = $this->saleInvoicePath($sale);
+        $existed = is_file($path);
+        if ($existed) { @unlink($path); }
+
+        return response()->json(['deleted' => true, 'had_copy' => $existed]);
     }
 
     //----------------Show Form Create Sale ---------------\\
@@ -2132,7 +2253,7 @@ class SalesController extends BaseController
   
           //Tags
           $random_number = Str::random(10);
-          $invoice_url = url('/api/sale_pdf/' . $request->id.'?'.$random_number);
+          $invoice_url = \Illuminate\Support\Facades\URL::signedRoute('public.sale_invoice', ['sale' => $sale->id]); // permanent public link; PDF generated on the fly, nothing stored
           $invoice_number = $sale->Ref;
   
           $total_amount = $currency .' '.number_format($sale->GrandTotal, 2, '.', ',');
@@ -2197,7 +2318,7 @@ class SalesController extends BaseController
  
          //Tags
          $random_number = Str::random(10);
-         $invoice_url = url('/api/sale_pdf/' . $request->id.'?'.$random_number);
+         $invoice_url = \Illuminate\Support\Facades\URL::signedRoute('public.sale_invoice', ['sale' => $sale->id]); // permanent public link; PDF generated on the fly, nothing stored
          $invoice_number = $sale->Ref;
  
          $total_amount = $currency.' '.number_format($sale->GrandTotal, 2, '.', ',');
@@ -2325,7 +2446,7 @@ class SalesController extends BaseController
  
          //Tags
          $random_number = Str::random(10);
-         $invoice_url = url('/api/sale_pdf/' . $request->id.'?'.$random_number);
+         $invoice_url = \Illuminate\Support\Facades\URL::signedRoute('public.sale_invoice', ['sale' => $sale->id]); // permanent public link; PDF generated on the fly, nothing stored
          $invoice_number = $sale->Ref;
  
          $total_amount = $currency.' '.number_format($sale->GrandTotal, 2, '.', ',');
@@ -2335,8 +2456,10 @@ class SalesController extends BaseController
          $contact_name = $sale->customer_name ?: data_get($sale, 'client.name', '');
          $business_name = $settings->CompanyName;
 
-         //receiver Number: prefer the phone typed on THIS invoice, else the customer's saved phone.
-         $receiverNumber = $sale->customer_phone ?: optional($sale->client)->phone;
+         //receiver Number: a number TYPED by the cashier for this send wins; else the phone typed on
+         // THIS invoice; else the customer's saved phone.
+         $typedPhone = trim((string) $request->input('phone', ''));
+         $receiverNumber = $typedPhone !== '' ? $typedPhone : ($sale->customer_phone ?: optional($sale->client)->phone);
 
           // Check if the phone number is empty or null
         if (empty($receiverNumber) || $receiverNumber == null || $receiverNumber == 'null' || $receiverNumber == '') {
@@ -2354,12 +2477,16 @@ class SalesController extends BaseController
          $message_text = str_replace('{paid_amount}', $paid_amount, $message_text);
          $message_text = str_replace('{due_amount}', $due_amount, $message_text);
 
-         // No-stored-PDF policy (Nov 2 2026): the WhatsApp message carries TEXT ONLY — no stored
-         // PDF, no public link. The cashier downloads the invoice on demand (runtime, no storage)
-         // and attaches it manually in WhatsApp. (Reverses the Oct 30 public-PDF-link work.)
-         $message_text = trim($message_text) . "\n\nPlease find your invoice attached.";
+         // Append the PUBLIC signed download link so the customer can tap it and get the invoice
+         // PDF generated ON THE FLY on their phone — nothing is stored on the server. (Supersedes
+         // the Nov 2 text-only policy: this is a runtime-generated, no-storage link, not a stored
+         // PDF.) Skip appending if the shop's template already placed {invoice_url}.
+         $message_text = trim($message_text);
+         if (strpos($message_text, $invoice_url) === false) {
+             $message_text .= "\n\nDownload your invoice: " . $invoice_url;
+         }
 
-        return response()->json(['message' => $message_text , 'phone' => $receiverNumber ]);
+        return response()->json(['message' => $message_text , 'phone' => $receiverNumber , 'invoice_url' => $invoice_url ]);
 
 
     }

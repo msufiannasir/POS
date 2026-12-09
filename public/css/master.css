@@ -175,7 +175,8 @@
 
 
  table#invoice-td  th {
-  background-color: black;
+  background-color: #e5e5e5;
+  color: #000;
   font-weight: bold;
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;

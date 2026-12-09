@@ -3,10 +3,70 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Techsols POS — Run your shop, not spreadsheets</title>
-<meta name="description" content="Techsols POS — all-in-one POS, inventory & billing software. Online or offline, on web or desktop, with two-way sync, wholesale (thok) pricing, udhaar/credit and WhatsApp invoicing." />
+<title>Techsols POS — POS, Billing & Inventory Software</title>
+<meta name="description" content="All-in-one POS, inventory & billing software — works online or offline, on web and desktop, with wholesale (thok), udhaar/credit & WhatsApp invoicing." />
+
+<!-- SEO: canonical + crawl directive. {{SITE_URL}} = replace with the real origin before go-live -->
+<link rel="canonical" href="{{SITE_URL}}/marketingsite.html" />
+<meta name="robots" content="index,follow" />
+
+<!-- Open Graph -->
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="Techsols POS" />
+<meta property="og:title" content="Techsols POS — Run your shop, not spreadsheets" />
+<meta property="og:description" content="All-in-one POS, inventory & billing. Online or offline, on web or desktop, with two-way sync, wholesale (thok), udhaar/credit and WhatsApp invoicing." />
+<meta property="og:url" content="{{SITE_URL}}/marketingsite.html" />
+<!-- PENDING asset: create a real 1200x630 image at {{SITE_URL}}/og-techsols-pos.png -->
+<meta property="og:image" content="{{SITE_URL}}/og-techsols-pos.png" />
+
+<!-- Twitter Card -->
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="Techsols POS — Run your shop, not spreadsheets" />
+<meta name="twitter:description" content="All-in-one POS, inventory & billing. Online or offline, on web or desktop, with two-way sync, wholesale (thok), udhaar/credit and WhatsApp invoicing." />
+<!-- PENDING asset: same 1200x630 image at {{SITE_URL}}/og-techsols-pos.png -->
+<meta name="twitter:image" content="{{SITE_URL}}/og-techsols-pos.png" />
+
+<!-- Structured data (JSON-LD). URLs use the {{SITE_URL}} placeholder; logo.png is a PENDING asset. -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "name": "Techsols POS",
+      "url": "{{SITE_URL}}",
+      "logo": "{{SITE_URL}}/logo.png",
+      "description": "All-in-one POS, inventory & billing — online, offline, and on your desktop. Built for the way local retail really works."
+    },
+    {
+      "@type": "WebSite",
+      "name": "Techsols POS",
+      "url": "{{SITE_URL}}"
+    },
+    {
+      "@type": "SoftwareApplication",
+      "name": "Techsols POS",
+      "applicationCategory": "BusinessApplication",
+      "operatingSystem": "Web, Windows"
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        { "@type": "Question", "name": "Does it really work without internet?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Techsols POS keeps billing with the internet or database down — sales are saved on the device with real invoice numbers and sync automatically, duplicate-free, the moment you reconnect." } },
+        { "@type": "Question", "name": "Can I use it on a desktop and on the web together?", "acceptedAnswer": { "@type": "Answer", "text": "Absolutely. There's a dedicated desktop app per shop with its own local database, and a cloud web app — both stay in two-way sync, so sales, stock and payments flow in both directions." } },
+        { "@type": "Question", "name": "Does it handle wholesale and credit?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Wholesale rates apply automatically by customer type or quantity break, and customer credit is tracked with pay-due at checkout and WhatsApp reminders." } },
+        { "@type": "Question", "name": "How do I send invoices to customers?", "acceptedAnswer": { "@type": "Answer", "text": "Print on A4, 80mm or 58mm thermal, download a branded PDF, or send a free WhatsApp invoice link — no paid API needed." } },
+        { "@type": "Question", "name": "Can I run more than one shop?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Each shop is fully isolated with its own branded subdomain, users and data. Multi-branch and multi-warehouse are supported on higher plans." } },
+        { "@type": "Question", "name": "Is there a free trial?", "acceptedAnswer": { "@type": "Answer", "text": "Every plan starts with a 1-month free trial. Book a demo and we'll set up your shop and recommend the right plan for your size." } }
+      ]
+    }
+  ]
+}
+</script>
+
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter:wght@400;500;600&display=swap">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
   :root{
@@ -41,6 +101,7 @@
   /* NAV */
   header.nav{position:sticky;top:0;z-index:100;background:rgba(255,255,255,.85);backdrop-filter:blur(16px) saturate(180%);border-bottom:1px solid var(--line)}
   .nav-inner{display:flex;align-items:center;justify-content:space-between;height:72px;gap:20px}
+  header.nav .wrap{max-width:none;padding:0 48px}
   .logo{display:flex;align-items:center;gap:10px;font-family:'Plus Jakarta Sans';font-weight:800;font-size:21px;color:var(--head)}
   .logo .mark{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,#17b86a,#0f9d58);display:grid;place-items:center;box-shadow:0 5px 14px rgba(15,157,88,.35)}
   .logo .mark svg{width:20px;height:20px;stroke:#fff;fill:none;stroke-width:2.4}
@@ -52,6 +113,12 @@
   .nav-cta .sign{font-size:14.5px;font-weight:700;font-family:'Plus Jakarta Sans';color:var(--head);padding:9px 18px;border:1.5px solid var(--line);border-radius:11px}
   .nav-cta .sign:hover{border-color:#d9d9e3}
   .nav-cta .btn{padding:10px 20px;font-size:14px}
+  .nav-cta .navinfo{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:700;font-family:'Plus Jakarta Sans';color:var(--head);padding:9px 16px;border:1.5px solid var(--line);border-radius:11px;transition:.18s;white-space:nowrap}
+  .nav-cta .navinfo:hover{border-color:#d9d9e3;background:var(--soft)}
+  .nav-cta .navinfo svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.2}
+  .nav-cta .navinfo.primary{background:linear-gradient(135deg,var(--violet),var(--violet-2));color:#fff;border-color:transparent;box-shadow:0 8px 20px rgba(11,79,119,.3)}
+  .nav-cta .navinfo.primary:hover{transform:translateY(-2px)}
+  @media(max-width:600px){.nav-cta .navinfo span{display:none}.nav-cta .navinfo{padding:9px 12px}}
   .burger{display:none;flex-direction:column;gap:5px;background:none;border:none;cursor:pointer;padding:8px}
   .burger span{width:24px;height:2.5px;background:var(--head);border-radius:2px}
   @media(max-width:1060px){.nav-links,.nav-cta .sign{display:none}.burger{display:flex}}
@@ -470,6 +537,49 @@
   .filing .fr .s svg{width:14px;height:14px;stroke:#34d399;fill:none;stroke-width:2.8}
   @media(max-width:1000px){.tax .wrap{grid-template-columns:1fr}.tax h2{font-size:34px}.receipt{margin:0 auto;transform:none}.filing{position:static;width:auto;margin:18px auto 0;max-width:356px}}
   @media(max-width:520px){.tax .auth{grid-template-columns:1fr}}
+  /* CONTACT SECTION */
+  #contact{scroll-margin-top:84px}
+  .contact-grid{display:grid;grid-template-columns:.95fr 1.05fr;gap:48px;align-items:start}
+  .cx-head .eyebrow{margin-bottom:16px}
+  .cx-head h3{font-size:26px;font-weight:800;margin-bottom:12px;color:var(--head)}
+  .cx-head>p{font-size:16px;max-width:430px;margin-bottom:24px}
+  .cx-methods{display:grid;gap:13px;margin-bottom:22px}
+  .cx-m{display:flex;align-items:center;gap:14px;padding:13px 16px;border:1px solid var(--line);border-radius:14px;background:#fff;box-shadow:var(--shadow-xs);transition:.2s}
+  .cx-m:hover{border-color:#d9d9e3;transform:translateY(-2px)}
+  .cx-m .ic{width:42px;height:42px;border-radius:11px;display:grid;place-items:center;flex-shrink:0}
+  .cx-m .ic svg{width:19px;height:19px;fill:none;stroke-width:2.2}
+  .cx-m .ic.wa{background:#eafff2}.cx-m .ic.wa svg{stroke:#17a34a}
+  .cx-m .ic.em{background:#eef3fb}.cx-m .ic.em svg{stroke:var(--violet)}
+  .cx-m .ic.ph{background:#fdeef5}.cx-m .ic.ph svg{stroke:var(--pink-2)}
+  .cx-m .mt{font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);font-family:'Plus Jakarta Sans';line-height:1.2}
+  .cx-m .mv{font-family:'Plus Jakarta Sans';font-weight:700;color:var(--head);font-size:15px;line-height:1.3}
+  .cx-trust{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--body)}
+  .cx-trust svg{width:18px;height:18px;stroke:var(--green);fill:none;stroke-width:2.4;flex-shrink:0}
+  .cx-card{background:#fff;border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow-md);padding:30px}
+  .cx-card h3{font-size:22px;font-weight:800;margin-bottom:4px}
+  .cx-card .ch-sub{font-size:14.5px;color:var(--body);margin-bottom:22px}
+  .cx-field{margin-bottom:15px}
+  .cx-row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .cx-field label{display:block;font-size:13px;font-weight:700;font-family:'Plus Jakarta Sans';color:var(--head);margin-bottom:7px}
+  .cx-field label .req{color:var(--pink-2)}
+  .cx-field input,.cx-field select,.cx-field textarea{width:100%;font-family:'Inter',sans-serif;font-size:14.5px;color:var(--head);background:var(--soft);border:1.5px solid var(--line);border-radius:11px;padding:12px 14px;transition:.18s;outline:none}
+  .cx-field textarea{resize:vertical;min-height:96px}
+  .cx-field input:focus,.cx-field select:focus,.cx-field textarea:focus{border-color:var(--violet);background:#fff;box-shadow:0 0 0 3px rgba(11,79,119,.1)}
+  .cx-field input::placeholder,.cx-field textarea::placeholder{color:#aeaeba}
+  .cx-card .btn{width:100%;justify-content:center;margin-top:4px;padding:15px 24px;font-size:15.5px}
+  .cx-note{font-size:12.5px;color:var(--muted);text-align:center;margin-top:14px}
+  .cx-err{color:var(--pink-2);font-size:12.5px;font-weight:600;margin-top:6px;display:none}
+  .cx-field.bad input,.cx-field.bad select{border-color:var(--pink-2);background:#fff}
+  .cx-field.bad .cx-err{display:block}
+  .cx-formerr{display:none;color:var(--pink-2);font-size:13px;font-weight:600;text-align:center;margin-top:12px}
+  .cx-success{text-align:center;padding:28px 10px;display:none}
+  .cx-success .ok{width:68px;height:68px;border-radius:50%;background:#eafff2;border:1px solid #bdf0d2;display:grid;place-items:center;margin:0 auto 18px}
+  .cx-success .ok svg{width:32px;height:32px;stroke:#17a34a;fill:none;stroke-width:2.6}
+  .cx-success h3{font-size:22px;margin-bottom:8px}
+  .cx-success p{font-size:15px;color:var(--body);max-width:360px;margin:0 auto}
+  #contact.sent .cx-form{display:none}#contact.sent .cx-success{display:block}
+  @media(max-width:1000px){.contact-grid{grid-template-columns:1fr;gap:34px}}
+  @media(max-width:520px){.cx-row{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -478,18 +588,20 @@
 <!-- NAV -->
 <header class="nav">
   <div class="wrap nav-inner">
-    <div class="logo"><span class="mark"><svg viewBox="0 0 24 24"><path d="M6 4v16M6 12h9a4 4 0 0 1 4 4v4"/></svg></span> Techsols<span class="v">POS</span></div>
+    <div class="logo"><span class="mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v16M6 12h9a4 4 0 0 1 4 4v4"/></svg></span> Techsols<span class="v">POS</span></div>
     <nav class="nav-links">
       <a href="#features">Features</a><a href="#modules">Modules</a><a href="#workflow">Workflow</a>
-      <a href="#anywhere">Anywhere</a><a href="#compliance">FBR</a><a href="#business">Business types</a><a href="#pricing">Pricing</a>
+      <a href="#anywhere">Anywhere</a><a href="#compliance">FBR</a><a href="#business">Business types</a><a href="#pricing">Pricing</a><a href="#contact">Contact</a>
     </nav>
     <div class="nav-cta">
-      <a href="#contact" class="sign">Sign in</a>
-      <a href="#contact" class="btn btn-primary">Start free trial</a>
+      <a href="tel:+923001234567" class="navinfo" data-contact="phone"><svg viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L18 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg> <span class="cval">+92 300 1234567</span></a>
+      <a href="mailto:info@techsolsint.com" class="navinfo primary" data-contact="email"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M4 7l8 6 8-6"/></svg> <span class="cval">info@techsolsint.com</span></a>
     </div>
     <button class="burger" id="burger" aria-label="Menu"><span></span><span></span><span></span></button>
   </div>
 </header>
+
+<main>
 
 <!-- HERO -->
 <section class="hero">
@@ -594,10 +706,12 @@
     <div class="fcards">
       <div class="fc dark reveal"><div class="num">01</div><h3>Fast point of sale</h3><p>Open a register, scan items, apply discounts, and close the sale with cash, card, or QR in seconds.</p></div>
       <div class="fc reveal"><div class="num">02</div><h3>Offline that never stops</h3><p>Keep billing even when the internet or database is down. Sales queue and sync automatically on reconnect.</p></div>
-      <div class="fc reveal"><div class="num">03</div><h3>Customer credit (udhaar)</h3><p>Track credit, balances, payments and pay-due at checkout — no more forgotten udhaar.</p></div>
-      <div class="fc reveal"><div class="num">04</div><h3>Wholesale (thok) pricing</h3><p>Automatic wholesale rates by customer type or quantity break — no manual price changes.</p></div>
+      <div class="fc reveal"><div class="num">03</div><h3>Customer credit</h3><p>Track credit, balances, payments and pay-due at checkout — no more forgotten udhaar.</p></div>
+      <div class="fc reveal"><div class="num">04</div><h3>Wholesale pricing</h3><p>Automatic wholesale rates by customer type or quantity break — no manual price changes.</p></div>
       <div class="fc reveal"><div class="num">05</div><h3>Desktop + two-way sync</h3><p>A dedicated app per shop with a local database that syncs both ways with the cloud.</p></div>
       <div class="fc reveal"><div class="num">06</div><h3>Actionable reports</h3><p>Profit, stock, dues, shop-audit score and register reporting — all in one place.</p></div>
+      <div class="fc dark reveal"><div class="num">07</div><h3>AI Bill Scanner</h3><p>Photograph any handwritten or printed bill — AI reads the items and turns it into a sale, purchase, quotation or return.</p></div>
+      <div class="fc reveal"><div class="num">08</div><h3>Phone companion</h3><p>Turn any phone into a wireless scanner or mini-POS — scan into the open bill, sell on the floor, or send sales for cashier approval.</p></div>
     </div>
   </div>
 </section>
@@ -614,16 +728,16 @@
     <div class="mgroup reveal"><span class="mbadge off">Works offline</span><h3>Runs with no internet</h3><span class="ln"></span><span class="ct">9 modules</span></div>
     <div class="mods">
       <div class="mod reveal"><div class="top"><span class="ic" style="background:linear-gradient(135deg,#0b4f77,#032b43)"><svg viewBox="0 0 24 24"><path d="M3 3h2l2 12h11l2-8H6"/><circle cx="9" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg></span><div class="thd"><h4>Point of Sale</h4><span class="mbadge off">Works offline</span></div></div>
-        <ul><li>Quick Sale &amp; full POS screen</li><li>Configurable keyboard shortcuts</li><li>Per-line discounts &amp; keep-stock</li><li>Draft / park sale</li><li>A4 · 80mm · 58mm receipts</li><li>Variable units (weight / volume)</li></ul></div>
+        <ul><li>Quick Sale &amp; full POS screen</li><li>Smart &amp; fuzzy product search</li><li>Configurable keyboard shortcuts</li><li>Per-line discounts &amp; keep-stock</li><li>Return &amp; Exchange in one step</li><li>Draft / park sale</li><li>A4 · 80mm · 58mm receipts</li><li>Variable units (weight / volume)</li></ul></div>
 
       <div class="mod reveal"><div class="top"><span class="ic" style="background:linear-gradient(135deg,#19b36b,#0f9d58)"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></span><div class="thd"><h4>Sales &amp; Quotations</h4><span class="mbadge off">Works offline</span></div></div>
-        <ul><li>Sales list, create / edit / delete</li><li>Sale returns &amp; refunds</li><li>Quotations → convert to sale</li><li>Recycle bin (restore + stock)</li><li>WhatsApp invoice link</li><li>Download branded PDF</li></ul></div>
+        <ul><li>Sales list, create / edit / delete</li><li>Quick sales popup — print / return</li><li>Return &amp; Exchange (swap items)</li><li>Sale returns &amp; refunds</li><li>Quotations → convert to sale</li><li>Carriage &amp; shipping charges</li><li>Delivery &amp; shipment status</li><li>Recycle bin (restore + stock)</li><li>WhatsApp invoice link</li><li>Download branded PDF</li></ul></div>
 
       <div class="mod reveal"><div class="top"><span class="ic" style="background:linear-gradient(135deg,#ec407a,#d81b60)"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span><div class="thd"><h4>Customers &amp; Credit</h4><span class="mbadge off">Works offline</span></div></div>
-        <ul><li>Customer directory (retail / wholesale)</li><li>Udhaar / credit history</li><li>Pay due at checkout (oldest-first)</li><li>Credit-proof attachments</li><li>Pay-by-QR (Easypaisa/JazzCash/Raast)</li><li>Ecommerce clients</li></ul></div>
+        <ul><li>Customer directory (retail / wholesale)</li><li>Udhaar / credit history</li><li>Pay due at checkout (oldest-first)</li><li>Credit-proof attachments</li><li>Pay-by-QR (Easypaisa/JazzCash/Raast)</li><li>Customer price-check QR page</li><li>Ecommerce clients</li></ul></div>
 
       <div class="mod reveal"><div class="top"><span class="ic" style="background:linear-gradient(135deg,#0b4f77,#032b43)"><svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/></svg></span><div class="thd"><h4>Products &amp; Inventory</h4><span class="mbadge off">Works offline</span></div></div>
-        <ul><li>Catalogue, variants &amp; combos</li><li>Categories, brands &amp; units</li><li>Quick add-stock &amp; opening stock</li><li>Multi-warehouse &amp; transfers</li><li>Adjustments &amp; stock count</li><li>Low-stock &amp; slow-moving alerts</li></ul></div>
+        <ul><li>Catalogue, variants &amp; combos</li><li>Bulk product import (Excel / CSV)</li><li>Custom attributes &amp; pharmacy salt</li><li>Per-product default discount</li><li>Categories, brands &amp; units</li><li>Print barcode labels</li><li>Quick add-stock &amp; opening stock</li><li>Multi-warehouse &amp; transfers</li><li>Adjustments &amp; stock count</li><li>Low-stock &amp; slow-moving alerts</li></ul></div>
 
       <div class="mod reveal"><div class="top"><span class="ic" style="background:linear-gradient(135deg,#19b36b,#0f9d58)"><svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg></span><div class="thd"><h4>Purchases &amp; Suppliers</h4><span class="mbadge off">Works offline</span></div></div>
         <ul><li>Purchases &amp; purchase returns</li><li>Credit purchases (payables)</li><li>Providers / supplier balances</li><li>Reorder suggestions + draft PO</li><li>Recycle bin</li><li>Import purchases from Excel</li></ul></div>
@@ -642,13 +756,26 @@
     </div>
 
     <!-- GROUP 2: online + offline -->
-    <div class="mgroup reveal"><span class="mbadge hy">Online + offline</span><h3>Mostly offline — some parts need internet</h3><span class="ln"></span><span class="ct">2 modules</span></div>
+    <div class="mgroup reveal"><span class="mbadge hy">Online + offline</span><h3>Mostly offline — some parts need internet</h3><span class="ln"></span><span class="ct">3 modules</span></div>
     <div class="mods">
+      <div class="mod reveal"><div class="top"><span class="ic" style="background:linear-gradient(135deg,#8b5cf6,#0b4f77)"><svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 18h2"/></svg></span><div class="thd"><h4>Phone Companion</h4><span class="mbadge hy">Online + offline</span></div></div>
+        <ul><li>Pair a phone as a wireless scanner</li><li>Scan into the open bill (multi-phone tabs)</li><li>&ldquo;Sell here&rdquo; mini-POS on the floor</li><li>Mobile sale → cashier approval</li><li>Add product with a camera photo</li><li>Scan Bill &amp; payment proof from phone</li></ul></div>
+
       <div class="mod reveal"><div class="top"><span class="ic" style="background:linear-gradient(135deg,#0b4f77,#032b43)"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg></span><div class="thd"><h4>Payments &amp; Cash</h4><span class="mbadge hy">Online + offline</span></div></div>
-        <ul><li>Cash, register &amp; QR — offline</li><li>Card (Stripe) — needs internet</li><li>Deposits &amp; expenses</li><li>Transfer money between accounts</li><li>Chart of accounts &amp; balances</li><li>Multi-currency (per shop)</li></ul></div>
+        <ul><li>Cash, register &amp; QR — offline</li><li>Card (Stripe) — needs internet</li><li>Payment-proof photos + camera</li><li>Deposits &amp; expenses</li><li>Transfer money between accounts</li><li>Chart of accounts &amp; balances</li><li>Multi-currency (per shop)</li></ul></div>
 
       <div class="mod reveal"><div class="top"><span class="ic" style="background:linear-gradient(135deg,#ec407a,#d81b60)"><svg viewBox="0 0 24 24"><path d="M12 2 4 5v6c0 5 3.4 8.5 8 11 4.6-2.5 8-6 8-11V5l-8-3z"/></svg></span><div class="thd"><h4>Users, Access &amp; Admin</h4><span class="mbadge hy">Online + offline</span></div></div>
         <ul><li>Users, roles &amp; group permissions</li><li>Per-user access control</li><li>Owner feature toggles</li><li>Offline PIN unlock</li><li>Multi-shop isolation &amp; branding</li><li>SMS / email / payment settings — online</li></ul></div>
+    </div>
+
+    <!-- GROUP 3: needs internet -->
+    <div class="mgroup reveal"><span class="mbadge on">Needs internet</span><h3>AI &amp; live cloud features</h3><span class="ln"></span><span class="ct">2 modules</span></div>
+    <div class="mods">
+      <div class="mod reveal"><div class="top"><span class="ic" style="background:linear-gradient(135deg,#ec407a,#8b5cf6)"><svg viewBox="0 0 24 24"><path d="M4 7V5a2 2 0 0 1 2-2h2M16 3h2a2 2 0 0 1 2 2v2M20 17v2a2 2 0 0 1-2 2h-2M8 21H6a2 2 0 0 1-2-2v-2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span><div class="thd"><h4>AI Bill Scanner</h4><span class="mbadge on">Needs internet</span></div></div>
+        <ul><li>Photograph a printed or handwritten bill</li><li>AI reads the line items automatically</li><li>Turn it into a sale, purchase or quotation</li><li>Standalone sale-return from a bill</li><li>Review &amp; match to your inventory</li><li>Works from the counter or the phone</li></ul></div>
+
+      <div class="mod reveal"><div class="top"><span class="ic" style="background:linear-gradient(135deg,#19b36b,#0b4f77)"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM21 14v7h-7"/></svg></span><div class="thd"><h4>Customer Price-Check QR</h4><span class="mbadge on">Needs internet</span></div></div>
+        <ul><li>One printed shop QR on the counter</li><li>Customers scan to see live prices</li><li>A running bill builds on their phone</li><li>No login, no data stored per customer</li><li>See what shoppers scan the most</li><li>Spot demand for items you don&rsquo;t stock</li></ul></div>
     </div>
 
   </div>
@@ -671,6 +798,10 @@
       <div class="bz reveal"><span class="e">🚗</span> Auto Parts</div>
       <div class="bz reveal"><span class="e">📦</span> Wholesale &amp; Distribution</div>
       <div class="bz reveal"><span class="e">🛠️</span> Repair Shops</div>
+      <div class="bz reveal"><span class="e">🥐</span> Bakery &amp; Sweets</div>
+      <div class="bz reveal"><span class="e">💄</span> Cosmetics &amp; Beauty</div>
+      <div class="bz reveal"><span class="e">📚</span> Bookstore &amp; Stationery</div>
+      <div class="bz reveal"><span class="e">☕</span> Restaurant &amp; Café</div>
     </div>
   </div>
 </section>
@@ -788,7 +919,7 @@
         <div class="rsep"></div>
         <div class="rtot"><span>Total</span><span class="c">Rs 3,087</span></div>
         <div class="rqr">
-          <svg class="q" viewBox="0 0 25 25" shape-rendering="crispEdges"><rect width="25" height="25" fill="#fff"/><g fill="#0b1220"><rect width="7" height="7"/><rect x="1" y="1" width="5" height="5" fill="#fff"/><rect x="2" y="2" width="3" height="3"/><rect x="18" width="7" height="7"/><rect x="19" y="1" width="5" height="5" fill="#fff"/><rect x="20" y="2" width="3" height="3"/><rect y="18" width="7" height="7"/><rect x="1" y="19" width="5" height="5" fill="#fff"/><rect x="2" y="20" width="3" height="3"/><rect x="8" y="6" width="1" height="1"/><rect x="10" y="6" width="1" height="1"/><rect x="12" y="6" width="1" height="1"/><rect x="14" y="6" width="1" height="1"/><rect x="16" y="6" width="1" height="1"/><rect x="6" y="8" width="1" height="1"/><rect x="6" y="10" width="1" height="1"/><rect x="6" y="12" width="1" height="1"/><rect x="6" y="14" width="1" height="1"/><rect x="6" y="16" width="1" height="1"/><rect x="16" y="16" width="5" height="5"/><rect x="17" y="17" width="3" height="3" fill="#fff"/><rect x="18" y="18" width="1" height="1"/><rect x="8" width="1" height="1"/><rect x="10" width="1" height="1"/><rect x="13" width="1" height="1"/><rect x="15" width="1" height="1"/><rect x="17" width="1" height="1"/><rect x="9" y="1" width="1" height="1"/><rect x="11" y="1" width="1" height="1"/><rect x="14" y="1" width="1" height="1"/><rect x="16" y="1" width="1" height="1"/><rect x="8" y="2" width="1" height="1"/><rect x="12" y="2" width="1" height="1"/><rect x="13" y="2" width="1" height="1"/><rect x="15" y="2" width="1" height="1"/><rect x="17" y="2" width="1" height="1"/><rect x="9" y="3" width="1" height="1"/><rect x="10" y="3" width="1" height="1"/><rect x="14" y="3" width="1" height="1"/><rect x="16" y="3" width="1" height="1"/><rect x="8" y="4" width="1" height="1"/><rect x="11" y="4" width="1" height="1"/><rect x="13" y="4" width="1" height="1"/><rect x="15" y="4" width="1" height="1"/><rect x="17" y="4" width="1" height="1"/><rect x="9" y="5" width="1" height="1"/><rect x="12" y="5" width="1" height="1"/><rect x="14" y="5" width="1" height="1"/><rect x="16" y="5" width="1" height="1"/><rect y="8" width="1" height="1"/><rect x="2" y="8" width="1" height="1"/><rect x="4" y="8" width="1" height="1"/><rect x="1" y="9" width="1" height="1"/><rect x="3" y="9" width="1" height="1"/><rect x="5" y="9" width="1" height="1"/><rect y="10" width="1" height="1"/><rect x="3" y="10" width="1" height="1"/><rect x="4" y="10" width="1" height="1"/><rect x="1" y="11" width="1" height="1"/><rect x="2" y="11" width="1" height="1"/><rect x="5" y="11" width="1" height="1"/><rect y="12" width="1" height="1"/><rect x="4" y="12" width="1" height="1"/><rect x="5" y="12" width="1" height="1"/><rect x="1" y="13" width="1" height="1"/><rect x="3" y="13" width="1" height="1"/><rect y="14" width="1" height="1"/><rect x="2" y="14" width="1" height="1"/><rect x="4" y="14" width="1" height="1"/><rect x="5" y="14" width="1" height="1"/><rect x="1" y="15" width="1" height="1"/><rect x="3" y="15" width="1" height="1"/><rect x="5" y="15" width="1" height="1"/><rect y="16" width="1" height="1"/><rect x="2" y="16" width="1" height="1"/><rect x="4" y="16" width="1" height="1"/><rect x="1" y="17" width="1" height="1"/><rect x="3" y="17" width="1" height="1"/><rect x="5" y="17" width="1" height="1"/><rect x="8" y="8" width="1" height="1"/><rect x="10" y="8" width="1" height="1"/><rect x="12" y="8" width="1" height="1"/><rect x="14" y="8" width="1" height="1"/><rect x="15" y="8" width="1" height="1"/><rect x="16" y="8" width="1" height="1"/><rect x="9" y="9" width="1" height="1"/><rect x="11" y="9" width="1" height="1"/><rect x="13" y="9" width="1" height="1"/><rect x="15" y="9" width="1" height="1"/><rect x="17" y="9" width="1" height="1"/><rect x="8" y="10" width="1" height="1"/><rect x="10" y="10" width="1" height="1"/><rect x="13" y="10" width="1" height="1"/><rect x="14" y="10" width="1" height="1"/><rect x="16" y="10" width="1" height="1"/><rect x="9" y="11" width="1" height="1"/><rect x="12" y="11" width="1" height="1"/><rect x="14" y="11" width="1" height="1"/><rect x="15" y="11" width="1" height="1"/><rect x="17" y="11" width="1" height="1"/><rect x="8" y="12" width="1" height="1"/><rect x="11" y="12" width="1" height="1"/><rect x="13" y="12" width="1" height="1"/><rect x="15" y="12" width="1" height="1"/><rect x="16" y="12" width="1" height="1"/><rect x="10" y="13" width="1" height="1"/><rect x="12" y="13" width="1" height="1"/><rect x="14" y="13" width="1" height="1"/><rect x="17" y="13" width="1" height="1"/><rect x="9" y="14" width="1" height="1"/><rect x="11" y="14" width="1" height="1"/><rect x="13" y="14" width="1" height="1"/><rect x="15" y="14" width="1" height="1"/><rect x="16" y="14" width="1" height="1"/><rect x="8" y="15" width="1" height="1"/><rect x="10" y="15" width="1" height="1"/><rect x="12" y="15" width="1" height="1"/><rect x="14" y="15" width="1" height="1"/><rect x="17" y="15" width="1" height="1"/><rect x="8" y="16" width="1" height="1"/><rect x="10" y="16" width="1" height="1"/><rect x="12" y="16" width="1" height="1"/><rect x="14" y="16" width="1" height="1"/><rect x="9" y="17" width="1" height="1"/><rect x="11" y="17" width="1" height="1"/><rect x="13" y="17" width="1" height="1"/><rect x="15" y="17" width="1" height="1"/><rect x="18" y="8" width="1" height="1"/><rect x="20" y="8" width="1" height="1"/><rect x="22" y="8" width="1" height="1"/><rect x="24" y="8" width="1" height="1"/><rect x="19" y="9" width="1" height="1"/><rect x="21" y="9" width="1" height="1"/><rect x="23" y="9" width="1" height="1"/><rect x="18" y="10" width="1" height="1"/><rect x="20" y="10" width="1" height="1"/><rect x="23" y="10" width="1" height="1"/><rect x="24" y="10" width="1" height="1"/><rect x="19" y="11" width="1" height="1"/><rect x="22" y="11" width="1" height="1"/><rect x="24" y="11" width="1" height="1"/><rect x="18" y="12" width="1" height="1"/><rect x="21" y="12" width="1" height="1"/><rect x="23" y="12" width="1" height="1"/><rect x="20" y="13" width="1" height="1"/><rect x="22" y="13" width="1" height="1"/><rect x="24" y="13" width="1" height="1"/><rect x="18" y="14" width="1" height="1"/><rect x="19" y="14" width="1" height="1"/><rect x="21" y="14" width="1" height="1"/><rect x="23" y="14" width="1" height="1"/><rect x="20" y="15" width="1" height="1"/><rect x="22" y="15" width="1" height="1"/><rect x="24" y="15" width="1" height="1"/><rect x="22" y="16" width="1" height="1"/><rect x="24" y="16" width="1" height="1"/><rect x="21" y="17" width="1" height="1"/><rect x="23" y="17" width="1" height="1"/><rect x="8" y="18" width="1" height="1"/><rect x="10" y="18" width="1" height="1"/><rect x="12" y="18" width="1" height="1"/><rect x="14" y="18" width="1" height="1"/><rect x="9" y="19" width="1" height="1"/><rect x="11" y="19" width="1" height="1"/><rect x="13" y="19" width="1" height="1"/><rect x="15" y="19" width="1" height="1"/><rect x="8" y="20" width="1" height="1"/><rect x="10" y="20" width="1" height="1"/><rect x="12" y="20" width="1" height="1"/><rect x="14" y="20" width="1" height="1"/><rect x="9" y="21" width="1" height="1"/><rect x="11" y="21" width="1" height="1"/><rect x="13" y="21" width="1" height="1"/><rect x="15" y="21" width="1" height="1"/><rect x="8" y="22" width="1" height="1"/><rect x="10" y="22" width="1" height="1"/><rect x="12" y="22" width="1" height="1"/><rect x="14" y="22" width="1" height="1"/><rect x="9" y="23" width="1" height="1"/><rect x="11" y="23" width="1" height="1"/><rect x="13" y="23" width="1" height="1"/><rect x="15" y="23" width="1" height="1"/><rect x="8" y="24" width="1" height="1"/><rect x="10" y="24" width="1" height="1"/><rect x="12" y="24" width="1" height="1"/><rect x="14" y="24" width="1" height="1"/><rect x="21" y="18" width="1" height="1"/><rect x="23" y="18" width="1" height="1"/><rect x="22" y="19" width="1" height="1"/><rect x="24" y="19" width="1" height="1"/><rect x="21" y="20" width="1" height="1"/><rect x="23" y="20" width="1" height="1"/><rect x="22" y="21" width="1" height="1"/><rect x="24" y="21" width="1" height="1"/><rect x="16" y="22" width="1" height="1"/><rect x="18" y="22" width="1" height="1"/><rect x="20" y="22" width="1" height="1"/><rect x="22" y="22" width="1" height="1"/><rect x="24" y="22" width="1" height="1"/><rect x="17" y="23" width="1" height="1"/><rect x="19" y="23" width="1" height="1"/><rect x="21" y="23" width="1" height="1"/><rect x="23" y="23" width="1" height="1"/><rect x="16" y="24" width="1" height="1"/><rect x="18" y="24" width="1" height="1"/><rect x="20" y="24" width="1" height="1"/><rect x="22" y="24" width="1" height="1"/><rect x="24" y="24" width="1" height="1"/></g></svg>
+          <svg class="q" viewBox="0 0 25 25" shape-rendering="crispEdges" aria-hidden="true"><rect width="25" height="25" fill="#fff"/><g fill="#0b1220"><rect width="7" height="7"/><rect x="1" y="1" width="5" height="5" fill="#fff"/><rect x="2" y="2" width="3" height="3"/><rect x="18" width="7" height="7"/><rect x="19" y="1" width="5" height="5" fill="#fff"/><rect x="20" y="2" width="3" height="3"/><rect y="18" width="7" height="7"/><rect x="1" y="19" width="5" height="5" fill="#fff"/><rect x="2" y="20" width="3" height="3"/><rect x="8" y="6" width="1" height="1"/><rect x="10" y="6" width="1" height="1"/><rect x="12" y="6" width="1" height="1"/><rect x="14" y="6" width="1" height="1"/><rect x="16" y="6" width="1" height="1"/><rect x="6" y="8" width="1" height="1"/><rect x="6" y="10" width="1" height="1"/><rect x="6" y="12" width="1" height="1"/><rect x="6" y="14" width="1" height="1"/><rect x="6" y="16" width="1" height="1"/><rect x="16" y="16" width="5" height="5"/><rect x="17" y="17" width="3" height="3" fill="#fff"/><rect x="18" y="18" width="1" height="1"/><rect x="8" width="1" height="1"/><rect x="10" width="1" height="1"/><rect x="13" width="1" height="1"/><rect x="15" width="1" height="1"/><rect x="17" width="1" height="1"/><rect x="9" y="1" width="1" height="1"/><rect x="11" y="1" width="1" height="1"/><rect x="14" y="1" width="1" height="1"/><rect x="16" y="1" width="1" height="1"/><rect x="8" y="2" width="1" height="1"/><rect x="12" y="2" width="1" height="1"/><rect x="13" y="2" width="1" height="1"/><rect x="15" y="2" width="1" height="1"/><rect x="17" y="2" width="1" height="1"/><rect x="9" y="3" width="1" height="1"/><rect x="10" y="3" width="1" height="1"/><rect x="14" y="3" width="1" height="1"/><rect x="16" y="3" width="1" height="1"/><rect x="8" y="4" width="1" height="1"/><rect x="11" y="4" width="1" height="1"/><rect x="13" y="4" width="1" height="1"/><rect x="15" y="4" width="1" height="1"/><rect x="17" y="4" width="1" height="1"/><rect x="9" y="5" width="1" height="1"/><rect x="12" y="5" width="1" height="1"/><rect x="14" y="5" width="1" height="1"/><rect x="16" y="5" width="1" height="1"/><rect y="8" width="1" height="1"/><rect x="2" y="8" width="1" height="1"/><rect x="4" y="8" width="1" height="1"/><rect x="1" y="9" width="1" height="1"/><rect x="3" y="9" width="1" height="1"/><rect x="5" y="9" width="1" height="1"/><rect y="10" width="1" height="1"/><rect x="3" y="10" width="1" height="1"/><rect x="4" y="10" width="1" height="1"/><rect x="1" y="11" width="1" height="1"/><rect x="2" y="11" width="1" height="1"/><rect x="5" y="11" width="1" height="1"/><rect y="12" width="1" height="1"/><rect x="4" y="12" width="1" height="1"/><rect x="5" y="12" width="1" height="1"/><rect x="1" y="13" width="1" height="1"/><rect x="3" y="13" width="1" height="1"/><rect y="14" width="1" height="1"/><rect x="2" y="14" width="1" height="1"/><rect x="4" y="14" width="1" height="1"/><rect x="5" y="14" width="1" height="1"/><rect x="1" y="15" width="1" height="1"/><rect x="3" y="15" width="1" height="1"/><rect x="5" y="15" width="1" height="1"/><rect y="16" width="1" height="1"/><rect x="2" y="16" width="1" height="1"/><rect x="4" y="16" width="1" height="1"/><rect x="1" y="17" width="1" height="1"/><rect x="3" y="17" width="1" height="1"/><rect x="5" y="17" width="1" height="1"/><rect x="8" y="8" width="1" height="1"/><rect x="10" y="8" width="1" height="1"/><rect x="12" y="8" width="1" height="1"/><rect x="14" y="8" width="1" height="1"/><rect x="15" y="8" width="1" height="1"/><rect x="16" y="8" width="1" height="1"/><rect x="9" y="9" width="1" height="1"/><rect x="11" y="9" width="1" height="1"/><rect x="13" y="9" width="1" height="1"/><rect x="15" y="9" width="1" height="1"/><rect x="17" y="9" width="1" height="1"/><rect x="8" y="10" width="1" height="1"/><rect x="10" y="10" width="1" height="1"/><rect x="13" y="10" width="1" height="1"/><rect x="14" y="10" width="1" height="1"/><rect x="16" y="10" width="1" height="1"/><rect x="9" y="11" width="1" height="1"/><rect x="12" y="11" width="1" height="1"/><rect x="14" y="11" width="1" height="1"/><rect x="15" y="11" width="1" height="1"/><rect x="17" y="11" width="1" height="1"/><rect x="8" y="12" width="1" height="1"/><rect x="11" y="12" width="1" height="1"/><rect x="13" y="12" width="1" height="1"/><rect x="15" y="12" width="1" height="1"/><rect x="16" y="12" width="1" height="1"/><rect x="10" y="13" width="1" height="1"/><rect x="12" y="13" width="1" height="1"/><rect x="14" y="13" width="1" height="1"/><rect x="17" y="13" width="1" height="1"/><rect x="9" y="14" width="1" height="1"/><rect x="11" y="14" width="1" height="1"/><rect x="13" y="14" width="1" height="1"/><rect x="15" y="14" width="1" height="1"/><rect x="16" y="14" width="1" height="1"/><rect x="8" y="15" width="1" height="1"/><rect x="10" y="15" width="1" height="1"/><rect x="12" y="15" width="1" height="1"/><rect x="14" y="15" width="1" height="1"/><rect x="17" y="15" width="1" height="1"/><rect x="8" y="16" width="1" height="1"/><rect x="10" y="16" width="1" height="1"/><rect x="12" y="16" width="1" height="1"/><rect x="14" y="16" width="1" height="1"/><rect x="9" y="17" width="1" height="1"/><rect x="11" y="17" width="1" height="1"/><rect x="13" y="17" width="1" height="1"/><rect x="15" y="17" width="1" height="1"/><rect x="18" y="8" width="1" height="1"/><rect x="20" y="8" width="1" height="1"/><rect x="22" y="8" width="1" height="1"/><rect x="24" y="8" width="1" height="1"/><rect x="19" y="9" width="1" height="1"/><rect x="21" y="9" width="1" height="1"/><rect x="23" y="9" width="1" height="1"/><rect x="18" y="10" width="1" height="1"/><rect x="20" y="10" width="1" height="1"/><rect x="23" y="10" width="1" height="1"/><rect x="24" y="10" width="1" height="1"/><rect x="19" y="11" width="1" height="1"/><rect x="22" y="11" width="1" height="1"/><rect x="24" y="11" width="1" height="1"/><rect x="18" y="12" width="1" height="1"/><rect x="21" y="12" width="1" height="1"/><rect x="23" y="12" width="1" height="1"/><rect x="20" y="13" width="1" height="1"/><rect x="22" y="13" width="1" height="1"/><rect x="24" y="13" width="1" height="1"/><rect x="18" y="14" width="1" height="1"/><rect x="19" y="14" width="1" height="1"/><rect x="21" y="14" width="1" height="1"/><rect x="23" y="14" width="1" height="1"/><rect x="20" y="15" width="1" height="1"/><rect x="22" y="15" width="1" height="1"/><rect x="24" y="15" width="1" height="1"/><rect x="22" y="16" width="1" height="1"/><rect x="24" y="16" width="1" height="1"/><rect x="21" y="17" width="1" height="1"/><rect x="23" y="17" width="1" height="1"/><rect x="8" y="18" width="1" height="1"/><rect x="10" y="18" width="1" height="1"/><rect x="12" y="18" width="1" height="1"/><rect x="14" y="18" width="1" height="1"/><rect x="9" y="19" width="1" height="1"/><rect x="11" y="19" width="1" height="1"/><rect x="13" y="19" width="1" height="1"/><rect x="15" y="19" width="1" height="1"/><rect x="8" y="20" width="1" height="1"/><rect x="10" y="20" width="1" height="1"/><rect x="12" y="20" width="1" height="1"/><rect x="14" y="20" width="1" height="1"/><rect x="9" y="21" width="1" height="1"/><rect x="11" y="21" width="1" height="1"/><rect x="13" y="21" width="1" height="1"/><rect x="15" y="21" width="1" height="1"/><rect x="8" y="22" width="1" height="1"/><rect x="10" y="22" width="1" height="1"/><rect x="12" y="22" width="1" height="1"/><rect x="14" y="22" width="1" height="1"/><rect x="9" y="23" width="1" height="1"/><rect x="11" y="23" width="1" height="1"/><rect x="13" y="23" width="1" height="1"/><rect x="15" y="23" width="1" height="1"/><rect x="8" y="24" width="1" height="1"/><rect x="10" y="24" width="1" height="1"/><rect x="12" y="24" width="1" height="1"/><rect x="14" y="24" width="1" height="1"/><rect x="21" y="18" width="1" height="1"/><rect x="23" y="18" width="1" height="1"/><rect x="22" y="19" width="1" height="1"/><rect x="24" y="19" width="1" height="1"/><rect x="21" y="20" width="1" height="1"/><rect x="23" y="20" width="1" height="1"/><rect x="22" y="21" width="1" height="1"/><rect x="24" y="21" width="1" height="1"/><rect x="16" y="22" width="1" height="1"/><rect x="18" y="22" width="1" height="1"/><rect x="20" y="22" width="1" height="1"/><rect x="22" y="22" width="1" height="1"/><rect x="24" y="22" width="1" height="1"/><rect x="17" y="23" width="1" height="1"/><rect x="19" y="23" width="1" height="1"/><rect x="21" y="23" width="1" height="1"/><rect x="23" y="23" width="1" height="1"/><rect x="16" y="24" width="1" height="1"/><rect x="18" y="24" width="1" height="1"/><rect x="20" y="24" width="1" height="1"/><rect x="22" y="24" width="1" height="1"/><rect x="24" y="24" width="1" height="1"/></g></svg>
           <div class="qi"><small>FBR DIGITAL INVOICE</small><span class="vf"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg> Verified with FBR</span><div class="scan">Scan to verify with FBR</div></div>
         </div>
         <div class="rthanks">Thank you! Scan the QR code to verify this invoice.</div>
@@ -902,7 +1033,7 @@
     <div class="faq">
       <details class="fq reveal" open><summary>Does it really work without internet?<svg class="ar" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></summary><div class="a">Yes. Techsols POS keeps billing with the internet or database down — sales are saved on the device with real invoice numbers and sync automatically, duplicate-free, the moment you reconnect.</div></details>
       <details class="fq reveal"><summary>Can I use it on a desktop and on the web together?<svg class="ar" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></summary><div class="a">Absolutely. There's a dedicated desktop app per shop with its own local database, and a cloud web app — both stay in two-way sync, so sales, stock and payments flow in both directions.</div></details>
-      <details class="fq reveal"><summary>Does it handle wholesale (thok) and credit (udhaar)?<svg class="ar" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></summary><div class="a">Yes. Wholesale rates apply automatically by customer type or quantity break, and customer credit is tracked with pay-due at checkout and WhatsApp reminders.</div></details>
+      <details class="fq reveal"><summary>Does it handle wholesale and credit?<svg class="ar" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></summary><div class="a">Yes. Wholesale rates apply automatically by customer type or quantity break, and customer credit is tracked with pay-due at checkout and WhatsApp reminders.</div></details>
       <details class="fq reveal"><summary>How do I send invoices to customers?<svg class="ar" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></summary><div class="a">Print on A4, 80mm or 58mm thermal, download a branded PDF, or send a free WhatsApp invoice link — no paid API needed.</div></details>
       <details class="fq reveal"><summary>Can I run more than one shop?<svg class="ar" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></summary><div class="a">Yes. Each shop is fully isolated with its own branded subdomain, users and data. Multi-branch and multi-warehouse are supported on higher plans.</div></details>
       <details class="fq reveal"><summary>Is there a free trial?<svg class="ar" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></summary><div class="a">Every plan starts with a 1-month free trial. Book a demo and we'll set up your shop and recommend the right plan for your size.</div></details>
@@ -910,18 +1041,81 @@
   </div>
 </section>
 
+<!-- CONTACT -->
+<section class="block" id="contact">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="eyebrow" style="justify-content:center">Get started</span>
+      <h2>Let's set up your shop</h2>
+      <p>Book a free demo, start your 1-month trial, or just ask a question — tell us about your business and our team will reach out.</p>
+    </div>
+    <div class="contact-grid">
+      <div class="cx-head reveal">
+        <span class="eyebrow">Reach us directly</span>
+        <h3>Prefer to talk?</h3>
+        <p>Message us on WhatsApp for the fastest reply, or email / call us during business hours. We usually respond within a few hours on working days.</p>
+        <div class="cx-methods">
+          <a class="cx-m" href="https://wa.me/" data-contact="whatsapp" target="_blank" rel="noopener"><span class="ic wa"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 0 0-8.5 15.2L2 22l4.9-1.3A10 10 0 1 0 12 2z"/><path d="M8.5 7.5c.3-.2.7-.1.9.2l.9 1.5c.2.3.1.6-.1.8l-.6.6c.6 1.1 1.5 2 2.6 2.6l.6-.6c.2-.2.5-.3.8-.1l1.5.9c.3.2.4.6.2.9-.6 1-1.8 1.4-2.9 1.1-2.6-.7-4.6-2.7-5.3-5.3-.3-1.1.1-2.3 1.1-2.9z"/></svg></span><span><span class="mt">WhatsApp</span><br><span class="mv">Chat with us</span></span></a>
+          <a class="cx-m" href="mailto:info@techsolsint.com" data-contact="email"><span class="ic em"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M4 7l8 6 8-6"/></svg></span><span><span class="mt">Email</span><br><span class="mv cval">info@techsolsint.com</span></span></a>
+          <a class="cx-m" href="tel:+923001234567" data-contact="phone"><span class="ic ph"><svg viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L18 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg></span><span><span class="mt">Call / Phone</span><br><span class="mv cval">+92 300 1234567</span></span></a>
+        </div>
+        <div class="cx-trust"><svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg> 1-month free trial on every plan — no card needed.</div>
+      </div>
+
+      <div class="cx-card reveal">
+        <form class="cx-form" id="cxForm" novalidate>
+          <h3>Request a free demo</h3>
+          <div class="ch-sub">Fill this in and our team will get in touch with you.</div>
+          <div class="cx-row">
+            <div class="cx-field"><label>Full name <span class="req">*</span></label><input name="name" type="text" placeholder="Your name" autocomplete="name"><div class="cx-err">Please enter your name.</div></div>
+            <div class="cx-field"><label>Shop / business</label><input name="shop" type="text" placeholder="Shop name" autocomplete="organization"></div>
+          </div>
+          <div class="cx-row">
+            <div class="cx-field"><label>Phone / WhatsApp <span class="req">*</span></label><input name="phone" type="tel" placeholder="03XX-XXXXXXX" autocomplete="tel"><div class="cx-err">Please enter a phone number.</div></div>
+            <div class="cx-field"><label>Email</label><input name="email" type="email" placeholder="you@email.com" autocomplete="email"><div class="cx-err">Please enter a valid email.</div></div>
+          </div>
+          <div class="cx-field"><label>Business type</label>
+            <select name="business">
+              <option value="">Select…</option>
+              <option>Kiryana &amp; General Store</option>
+              <option>Pharmacy / Medical</option>
+              <option>Mobile &amp; Electronics</option>
+              <option>Wholesale</option>
+              <option>Auto Parts</option>
+              <option>Clothing / Footwear</option>
+              <option>Other</option>
+            </select>
+          </div>
+          <div class="cx-field"><label>Message</label><textarea name="message" placeholder="How many shops, what you sell, or anything you'd like to ask…"></textarea></div>
+          <button type="submit" class="btn btn-primary">Send message <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+          <div class="cx-formerr" id="cxFormErr"></div>
+          <div class="cx-note">By submitting you agree to be contacted about Techsols POS. We never share your details.</div>
+        </form>
+        <div class="cx-success">
+          <div class="ok"><svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg></div>
+          <h3>Thank you! 🎉</h3>
+          <p>We've received your request. Our team will reach out shortly to set up your free trial.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
 
 <!-- FOOTER -->
 <footer>
   <div class="wrap">
     <div class="fcols">
       <div>
-        <div class="logo" style="display:flex;align-items:center;gap:10px;font-family:'Plus Jakarta Sans';font-weight:800;font-size:21px"><span style="width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,#17b86a,#0f9d58);display:grid;place-items:center"><svg viewBox="0 0 24 24" style="width:20px;height:20px;stroke:#fff;fill:none;stroke-width:2.4"><path d="M6 4v16M6 12h9a4 4 0 0 1 4 4v4"/></svg></span> Techsols<span style="color:#ec407a">POS</span></div>
+        <div class="logo" style="display:flex;align-items:center;gap:10px;font-family:'Plus Jakarta Sans';font-weight:800;font-size:21px"><span style="width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,#17b86a,#0f9d58);display:grid;place-items:center"><svg viewBox="0 0 24 24" aria-hidden="true" style="width:20px;height:20px;stroke:#fff;fill:none;stroke-width:2.4"><path d="M6 4v16M6 12h9a4 4 0 0 1 4 4v4"/></svg></span> Techsols<span style="color:#ec407a">POS</span></div>
         <p class="about">All-in-one POS, inventory &amp; billing — online, offline, and on your desktop. Built for the way local retail really works.</p>
+        <p style="margin-top:14px"><a href="mailto:info@techsolsint.com" data-contact="email" style="display:inline-flex;align-items:center;gap:9px;color:#cdddd3;font-weight:600"><svg viewBox="0 0 24 24" style="width:17px;height:17px;fill:none;stroke:#7fcaa3;stroke-width:2.2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M4 7l8 6 8-6"/></svg> <span class="cval">info@techsolsint.com</span></a></p>
+        <p style="margin-top:9px"><a href="tel:+923001234567" data-contact="phone" style="display:inline-flex;align-items:center;gap:9px;color:#cdddd3;font-weight:600"><svg viewBox="0 0 24 24" style="width:17px;height:17px;fill:none;stroke:#7fcaa3;stroke-width:2.2"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L18 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg> <span class="cval">+92 300 1234567</span></a></p>
       </div>
       <div><h5>Product</h5><ul><li><a href="#features">Features</a></li><li><a href="#modules">Modules</a></li><li><a href="#workflow">How it works</a></li><li><a href="#anywhere">Offline &amp; Desktop</a></li><li><a href="#pricing">Pricing</a></li></ul></div>
       <div><h5>Business types</h5><ul><li><a href="#business">Kiryana &amp; General</a></li><li><a href="#business">Pharmacy / Medical</a></li><li><a href="#business">Mobile &amp; Electronics</a></li><li><a href="#business">Wholesale</a></li><li><a href="#business">Auto Parts</a></li></ul></div>
-      <div><h5>Company</h5><ul><li><a href="#contact">Book a demo</a></li><li><a href="mailto:info@techsolsint.com">Contact</a></li><li><a href="https://wa.me/">WhatsApp</a></li><li><a href="#">Support</a></li></ul></div>
+      <div><h5>Company</h5><ul><li><a href="#contact">Book a demo</a></li><li><a href="#contact">Contact</a></li><li><a href="https://wa.me/" data-contact="whatsapp">WhatsApp</a></li><li><a href="#contact">Support</a></li></ul></div>
     </div>
     <div class="fbot">
       <span>© 2026 Techsols — all rights reserved.</span>
@@ -930,7 +1124,7 @@
   </div>
 </footer>
 
-<a href="https://wa.me/" class="chat"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 0 0-8.5 15.2L2 22l4.9-1.3A10 10 0 1 0 12 2zm0 2a8 8 0 0 1 0 16 8 8 0 0 1-4.1-1.1l-.3-.2-2.5.7.7-2.4-.2-.3A8 8 0 0 1 12 4z"/></svg> Chat</a>
+<a href="https://wa.me/" class="chat" data-contact="whatsapp"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 0 0-8.5 15.2L2 22l4.9-1.3A10 10 0 1 0 12 2zm0 2a8 8 0 0 1 0 16 8 8 0 0 1-4.1-1.1l-.3-.2-2.5.7.7-2.4-.2-.3A8 8 0 0 1 12 4z"/></svg> Chat</a>
 
 <!-- PLAN FEATURE POPUP -->
 <div class="pm-overlay" id="planModal" aria-hidden="true">
@@ -960,6 +1154,56 @@
 </div>
 
 <script>
+  /* ============================================================
+     CONTACT DETAILS — single place to update (header, footer, contact section)
+     Change these values and the header pills, footer email/phone, the contact
+     cards and every WhatsApp link update together.
+     ============================================================ */
+  const CONTACT_ENDPOINT = "";                  // set a POST URL to receive leads; blank = mock / opens mail app
+  const CONTACT_EMAIL    = "info@techsolsint.com";
+  const CONTACT_PHONE    = "+92 300 1234567";   // update to the real number anytime
+  const CONTACT_WHATSAPP = "923001234567";      // digits only; leave "" to skip WhatsApp wiring
+  (function(){
+    const mailHref='mailto:'+CONTACT_EMAIL, telHref='tel:'+CONTACT_PHONE.replace(/[^+\d]/g,'');
+    document.querySelectorAll('[data-contact="email"]').forEach(a=>{a.href=mailHref;const v=a.querySelector('.cval');if(v)v.textContent=CONTACT_EMAIL;});
+    document.querySelectorAll('[data-contact="phone"]').forEach(a=>{a.href=telHref;const v=a.querySelector('.cval');if(v)v.textContent=CONTACT_PHONE;});
+    if(CONTACT_WHATSAPP){const wa='https://wa.me/'+CONTACT_WHATSAPP;document.querySelectorAll('[data-contact="whatsapp"]').forEach(a=>{a.href=wa;});}
+  })();
+
+  /* contact form — validation + submit (mock / opens mail app until CONTACT_ENDPOINT is set) */
+  (function(){
+    const sec=document.getElementById('contact'); if(!sec) return;
+    const form=document.getElementById('cxForm'); if(!form) return;
+    const errBox=document.getElementById('cxFormErr');
+    const mark=(name,bad)=>{const el=form.elements[name];if(el)el.closest('.cx-field').classList.toggle('bad',bad);};
+    form.addEventListener('submit',async(e)=>{
+      e.preventDefault(); errBox.style.display='none';
+      const els=form.elements;
+      const name=els['name'].value.trim(), phone=els['phone'].value.trim(), email=els['email'].value.trim();
+      const nBad=!name, pBad=!phone, eBad=email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email);
+      mark('name',nBad); mark('phone',pBad); mark('email',eBad);
+      if(nBad||pBad||eBad){ els[nBad?'name':pBad?'phone':'email'].focus(); return; }
+      const data={name,shop:els['shop'].value.trim(),phone,email,business:els['business'].value,message:els['message'].value.trim(),source:'marketing-site'};
+      const btn=form.querySelector('button[type=submit]'), old=btn.innerHTML;
+      btn.disabled=true; btn.textContent='Sending…';
+      try{
+        if(CONTACT_ENDPOINT){
+          const r=await fetch(CONTACT_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(data)});
+          if(!r.ok) throw new Error('bad status '+r.status);
+        } else if(CONTACT_EMAIL){
+          const body=['Name: '+data.name,'Shop: '+data.shop,'Phone: '+data.phone,'Email: '+data.email,'Business: '+data.business,'','Message:',data.message].join('\n');
+          window.location.href='mailto:'+CONTACT_EMAIL+'?subject='+encodeURIComponent('Demo request — '+(data.name||'Techsols POS'))+'&body='+encodeURIComponent(body);
+        }
+        sec.classList.add('sent');
+        window.scrollTo({top:sec.offsetTop-80,behavior:'smooth'});
+      }catch(err){
+        btn.disabled=false; btn.innerHTML=old;
+        errBox.textContent='Sorry, something went wrong sending your message. Please WhatsApp or email us directly.';
+        errBox.style.display='block';
+      }
+    });
+  })();
+
   const burger=document.getElementById('burger');
   burger&&burger.addEventListener('click',()=>{const n=document.querySelector('.nav-links');n.style.display=n.style.display==='flex'?'none':'flex';});
   // pricing toggle (visual)

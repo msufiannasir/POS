@@ -10,14 +10,14 @@
     <!-- ===== A4 / full invoice (original design) ===== -->
     <template v-if="!isThermal">
     <div class="info">
-      <div style="background:linear-gradient(105deg,#0b1c3f 0%,#1b1b52 55%,#6a2c91 100%); -webkit-print-color-adjust:exact; print-color-adjust:exact; display:flex; align-items:center; padding:16px 24px;">
-        <img v-if="company.logo && company.logo !== 'logo-default.png'" :src="'/images/'+company.logo" alt="logo" style="height:110px; width:110px; border-radius:50%; object-fit:cover; background:#000; flex-shrink:0;">
-        <div style="flex:1; padding-left:22px; color:#fff;">
+      <div style="background:#fff; color:#000; border:2px solid #000; display:flex; align-items:center; padding:16px 24px;">
+        <img v-if="company.logo && company.logo !== 'logo-default.png'" :src="'/images/'+company.logo" alt="logo" style="height:110px; width:110px; border-radius:50%; object-fit:cover; background:#fff; flex-shrink:0;">
+        <div style="flex:1; padding-left:22px; color:#000;">
           <div style="font-size:2.3rem; font-weight:800; text-transform:uppercase; letter-spacing:1px; line-height:1.05;">{{ company.name }}</div>
-          <div v-if="company.subtitle && company.subtitle !== company.name" style="font-size:0.95rem; letter-spacing:3px; text-transform:uppercase; color:#c9d2e3; margin-top:6px;">{{ company.subtitle }}</div>
+          <div v-if="company.subtitle && company.subtitle !== company.name" style="font-size:0.95rem; letter-spacing:3px; text-transform:uppercase; color:#333; margin-top:6px;">{{ company.subtitle }}</div>
         </div>
       </div>
-      <div v-if="(company.address && company.address !== '-') || (company.phone && company.phone !== '-')" style="background:#000; color:#fff; text-align:center; font-weight:bold; padding:10px 8px; font-size:1rem; -webkit-print-color-adjust:exact; print-color-adjust:exact;">
+      <div v-if="(company.address && company.address !== '-') || (company.phone && company.phone !== '-')" style="background:#fff; color:#000; text-align:center; font-weight:bold; padding:10px 8px; font-size:1rem; border:2px solid #000; border-top:none;">
         <span v-if="company.address && company.address !== '-'">{{ company.address }}</span>
         <span v-if="company.address && company.address !== '-' && company.phone && company.phone !== '-'">&nbsp;&nbsp;|&nbsp;&nbsp;</span>
         <span v-if="company.phone && company.phone !== '-'">{{ company.phone }}</span>
@@ -36,36 +36,39 @@
       </div>
     </div>
 
-    <div class="invoice-fields">
-      <div class="c-name">
-        <strong>Customer Name:</strong> <span>{{ sale.customer_name }}</span>
+    <!-- Customer fields flow inline (Name · Phone · Address on one line) and wrap to the next line
+         when they don't fit. Each value's underline fits the text (not a fixed full-width line).
+         Self-contained inline styles so the old master.css fixed-width rule no longer applies. -->
+    <div style="margin:10px 0 26px; padding:0 20px; line-height:1.9;">
+      <!-- Name · Phone · Address spread across the full width in three equal columns. -->
+      <div style="display:flex; gap:24px; align-items:baseline;">
+        <div v-if="sale.customer_name && sale.customer_name !== '-'" style="flex:1 1 0; min-width:0;">
+          <strong>Customer Name:</strong> <span style="border-bottom:1px solid #000; padding:0 6px;">{{ sale.customer_name }}</span>
+        </div>
+        <div v-if="sale.customer_phone && sale.customer_phone !== '-'" style="flex:1 1 0; min-width:0;">
+          <strong>Phone:</strong> <span style="border-bottom:1px solid #000; padding:0 6px;">{{ sale.customer_phone }}</span>
+        </div>
+        <div v-if="sale.customer_address && sale.customer_address !== '-'" style="flex:1 1 0; min-width:0;">
+          <strong>Address:</strong> <span style="border-bottom:1px solid #000; padding:0 6px;">{{ sale.customer_address }}</span>
+        </div>
       </div>
-      <div class="invoice-multi-fields">
-        <div class="c-address">
-          <strong>Address:</strong> <span>{{ sale.customer_address }}</span>
-        </div>
-        <div class="c-phone">
-          <strong>Phone:</strong> <span style="margin-left: 4px;">{{ sale.customer_phone }}</span>
-        </div>
-      </div>
-      <div class="invoice-multi-fields" style="margin-bottom:20px;">
-        <div class="c-note">
-          <strong>Note:</strong> <span>{{ sale.note }}</span>
-        </div>
+      <!-- Note on its own line below, full width. -->
+      <div v-if="sale.note && sale.note !== '-'" style="margin-top:6px;">
+        <strong>Note:</strong> <span style="border-bottom:1px solid #000; padding:0 6px;">{{ sale.note }}</span>
       </div>
     </div>
 
     <table id="invoice-td">
       <thead>
-        <tr style="border-bottom: unset !important; color: white;">
-          <th style="border-right: 0.5px solid; border-left: 1px solid #000; text-align: center;">S.No</th>
-          <th style="width: 26%; text-align: center; border-right: 1px solid;">Description Of Work / Parts</th>
-          <th style="width: 6%; text-align: center; border-right: 1px solid;">Qty</th>
-          <th style="width: 12%; text-align: center; border-right: 1px solid;">Unit Price</th>
-          <th style="width: 13%; text-align: center; border-right: 1px solid;">Amount</th>
-          <th style="width: 13%; text-align: center; border-right: 1px solid;">Discount</th>
-          <th style="width: 11%; text-align: center; border-right: 1px solid;">Tax</th>
-          <th style="width: 13%; text-align: center;">Total</th>
+        <tr style="border-bottom: unset !important; color: #000;">
+          <th style="width: 6%; border-right: 0.5px solid; border-left: 1px solid #000; text-align: center;">S.No</th>
+          <th :style="{ width: showDiscountCol ? '26%' : '30%' }" style="text-align: center; border-right: 1px solid;">Description Of Work / Parts</th>
+          <th :style="{ width: showDiscountCol ? '7%' : '8%' }" style="text-align: center; border-right: 1px solid;">Qty</th>
+          <th :style="{ width: showDiscountCol ? '12%' : '15%' }" style="text-align: center; border-right: 1px solid;">Unit Price</th>
+          <th :style="{ width: showDiscountCol ? '13%' : '16%' }" style="text-align: center; border-right: 1px solid;">Amount</th>
+          <th v-if="showDiscountCol" style="width: 13%; text-align: center; border-right: 1px solid; white-space: nowrap;">Discount</th>
+          <th :style="{ width: showDiscountCol ? '11%' : '12%' }" style="text-align: center; border-right: 1px solid;">Tax</th>
+          <th :style="{ width: showDiscountCol ? '12%' : '13%' }" style="text-align: center;">Total</th>
         </tr>
       </thead>
       <tbody style="border-bottom: unset !important;">
@@ -82,7 +85,7 @@
           </td>
           <td style="text-align: right;">{{ currency }} {{ formatNumber(detail.price, 2) }}</td>
           <td style="text-align: right;">{{ currency }} {{ formatNumber(detail.price * detail.quantity, 2) }}</td>
-          <td style="text-align: right;">
+          <td v-if="showDiscountCol" style="text-align: right;">
             <span v-if="detail.discount > 0 && detail.discount_method != '2'">
               {{ formatNumber(detail.discount, 2) }}% ({{ currency }} {{ formatNumber(detail.DiscountNet * detail.quantity, 2) }})
             </span>
@@ -101,7 +104,7 @@
           <td style="border: 1px solid black; padding: 5px;">&nbsp;</td>
           <td style="border: 1px solid black; padding: 5px;">&nbsp;</td>
           <td style="border: 1px solid black; padding: 5px;">&nbsp;</td>
-          <td style="border: 1px solid black; padding: 5px;">&nbsp;</td>
+          <td v-if="showDiscountCol" style="border: 1px solid black; padding: 5px;">&nbsp;</td>
           <td style="border: 1px solid black; padding: 5px;">&nbsp;</td>
           <td style="border: 1px solid black; padding: 5px;">&nbsp;</td>
         </tr>
@@ -111,7 +114,7 @@
           <td style="border: 1px solid black; padding: 5px; text-align: right;">{{ formatNumber(totalQuantity, 2) }}</td>
           <td style="border: 1px solid black; padding: 5px;">&nbsp;</td>
           <td style="border: 1px solid black; padding: 5px; text-align: right;">{{ currency }} {{ formatNumber(totalAmount, 2) }}</td>
-          <td style="border: 1px solid black; padding: 5px; text-align: right;">{{ currency }} {{ formatNumber(totalDiscount, 2) }}</td>
+          <td v-if="showDiscountCol" style="border: 1px solid black; padding: 5px; text-align: right;">{{ currency }} {{ formatNumber(totalDiscount, 2) }}</td>
           <td style="border: 1px solid black; padding: 5px; text-align: right;">{{ currency }} {{ formatNumber(totalTax, 2) }}</td>
           <td style="border: 1px solid black; padding: 5px; text-align: right;">{{ currency }} {{ formatNumber(subTotal, 2) }}</td>
         </tr>
@@ -133,7 +136,7 @@
           <td style="text-align:right; padding:2px 0;">- {{ currency }} {{ formatNumber(sale.discount, 2) }}</td>
         </tr>
         <tr v-if="sale.TaxNet > 0">
-          <td style="text-align:left; padding:2px 15px 2px 0;"><strong>Order Tax ({{ formatNumber(sale.tax_rate, 2) }}%):</strong></td>
+          <td style="text-align:left; padding:2px 15px 2px 0;"><strong>Order Tax<span v-if="sale.tax_rate > 0"> ({{ formatNumber(sale.tax_rate, 2) }}%)</span>:</strong></td>
           <td style="text-align:right; padding:2px 0;">{{ currency }} {{ formatNumber(sale.TaxNet, 2) }}</td>
         </tr>
         <tr v-if="sale.shipping > 0">
@@ -153,11 +156,20 @@
       </div>
     </div>
 
+    <!-- Payment-proof photos attached to this sale (non-cash payment screenshots etc.). -->
+    <div v-if="proofs && proofs.length" style="margin:18px 10px 0; page-break-inside:avoid;">
+      <strong>Payment Proof:</strong>
+      <div style="margin-top:6px;">
+        <img v-for="(pf, pi) in proofs" :key="'pf-'+pi" :src="pf" style="max-height:230px; max-width:47%; border:1px solid #ccc; padding:2px; margin:0 8px 8px 0; vertical-align:top;">
+      </div>
+    </div>
+
     <div style="margin-top: 30px; margin-bottom: 20px; margin-right: 26px !important; margin-left: 10px !important; font-size: 13px; font-weight: bold; padding-top: 100px; position: relative;">
       <div style="font-weight: normal; font-size: 13px; position: absolute; right: 0; bottom: 0;">
         <strong>Signature ---------------------</strong>
       </div>
     </div>
+    <div style="text-align:center; margin-top:10px; font-size:12px; color:#777;">Powered by Techsols</div>
     </template>
 
     <!-- ===== 80mm / 58mm thermal receipt ===== -->
@@ -220,8 +232,11 @@
 // Shared invoice component. Kept logic-identical to the original inline #invoice-POS in
 // detail_sale.vue so the online print is unchanged; the offline page feeds it the same
 // prop shapes (see pending_sync.vue mapping).
+import VueBarcode from "vue-barcode";
+
 export default {
   name: "InvoicePOS",
+  components: { barcode: VueBarcode },
   props: {
     sale: { type: Object, default: () => ({}) },
     details: { type: Array, default: () => [] },
@@ -234,23 +249,46 @@ export default {
     fontSize: { type: String, default: "normal" },
     // Footer note on the thermal receipt (pos_settings.note_customer, e.g. "Thank you").
     note: { type: String, default: "" },
+    // FBR Invoice block (DISPLAY only — see pos_settings.fbr_*). Not a live FBR integration.
+    fbrEnabled: { type: Boolean, default: false },
+    fbrReg: { type: String, default: "" },
+    fbrVerifyText: { type: String, default: "" },
+    fbrShowQr: { type: Boolean, default: true },
+    fbrShowBarcode: { type: Boolean, default: true },
   },
   computed: {
-    // Thermal receipt when 80mm/58mm; A4 keeps the original full invoice.
-    isThermal() { return this.paper === "80mm" || this.paper === "58mm"; },
+    // FBR Invoice number = registration number + the bill's reference (unique per receipt).
+    fbrNumber() {
+      const ref = this.sale.Ref || this.sale.id || "";
+      return this.fbrReg ? (this.fbrReg + "-" + ref) : String(ref);
+    },
+    // Barcode needs a safe value (letters/digits/dash); CODE128 handles the FBR number as-is.
+    showFbr() { return !!(this.fbrEnabled && this.fbrNumber); },
+    // What the QR encodes — a readable summary of the invoice (not a live FBR payload).
+    fbrQrValue() {
+      return [
+        "FBR Invoice: " + this.fbrNumber,
+        "Amount: " + this.currency + " " + this.formatNumber(this.sale.GrandTotal, 2),
+        "Date: " + (this.sale.date || ""),
+        this.fbrReg ? "Reg: " + this.fbrReg : "",
+      ].filter(Boolean).join("\n");
+    },
+    // Thermal receipt when 80mm/58mm/55mm; A4 keeps the original full invoice.
+    isThermal() { return this.paper === "80mm" || this.paper === "58mm" || this.paper === "55mm"; },
     rootClass() { return this.isThermal ? "receipt-thermal receipt--" + this.paper : ""; },
     footerNote() { return this.note || ""; },
     // A <style> block (injected via v-html) that sets the print @page size + the on-screen/print
     // receipt width and base font. A4 returns '' so the original invoice is untouched.
     pageStyle() {
       if (!this.isThermal) return "";
-      const w = this.paper === "58mm" ? "58mm" : "80mm";
-      const margin = this.paper === "58mm" ? "2mm" : "3mm";
+      const narrow = this.paper === "58mm" || this.paper === "55mm";   // 55/58mm share the narrow layout
+      const w = this.paper === "55mm" ? "55mm" : (this.paper === "58mm" ? "58mm" : "80mm");
+      const margin = narrow ? "2mm" : "3mm";
       const base = {
-        small:  this.paper === "58mm" ? "10px" : "11px",
-        normal: this.paper === "58mm" ? "11px" : "12px",
-        large:  this.paper === "58mm" ? "12px" : "14px",
-      }[this.fontSize] || (this.paper === "58mm" ? "11px" : "12px");
+        small:  narrow ? "10px" : "11px",
+        normal: narrow ? "11px" : "12px",
+        large:  narrow ? "12px" : "14px",
+      }[this.fontSize] || (narrow ? "11px" : "12px");
       return "<style>"
         + "@media print{@page{size:" + w + " auto; margin:" + margin + ";}}"
         + "#invoice-POS.receipt-thermal{width:" + w + "; margin:0 auto; color:#000;"
@@ -266,6 +304,11 @@ export default {
     },
     totalDiscount() {
       return (this.details || []).reduce((sum, d) => sum + (parseFloat(d.DiscountNet) || 0) * (parseFloat(d.quantity) || 0), 0);
+    },
+    // Show the Discount column only when at least one line actually has a discount — otherwise the
+    // whole column (all "-"/0.00) is hidden so the table isn't cluttered with an empty wide column.
+    showDiscountCol() {
+      return (this.details || []).some(d => (parseFloat(d.discount) || 0) > 0);
     },
     subTotal() {
       return (this.details || []).reduce((sum, d) => sum + (parseFloat(d.total) || 0), 0);
@@ -284,6 +327,10 @@ export default {
         || (parseFloat(this.sale.discount_percentage) || 0) > 0
         || (parseFloat(this.sale.TaxNet) || 0) > 0
         || (parseFloat(this.sale.shipping) || 0) > 0;
+    },
+    // Payment-proof photo URLs for this sale (CreditAttachment, type='sale'); empty when none.
+    proofs() {
+      return Array.isArray(this.sale.proofs) ? this.sale.proofs : [];
     },
   },
   methods: {

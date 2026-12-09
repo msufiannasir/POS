@@ -103,6 +103,16 @@
                         </label>
                     </b-col>
 
+                    <!-- Allow Negative Stock / Sales: sell past available stock (stock may go negative) -->
+                    <b-col md="12" class="mt-3 mb-3">
+                       <label class="switch switch-primary mr-3">
+                         Allow Negative Stock / Sales
+                          <input type="checkbox" v-model="pos_settings.allow_negative_stock">
+                          <span class="slider"></span>
+                        </label>
+                        <small class="d-block text-muted">When ON, products can be sold even if they're out of stock — the stock can go negative. Default OFF.</small>
+                    </b-col>
+
                      <!-- Show Address -->
                     <b-col md="4" class="mt-3 mb-3">
                        <label class="switch switch-primary mr-3">
@@ -222,6 +232,69 @@
                     </b-form-group>
                   </b-col>
 
+                  <!-- ===== FBR Digital Invoicing — REAL-TIME (Stage 1: config only) ===== -->
+                  <b-col md="12"><hr class="mt-2 mb-3"></b-col>
+                  <b-col md="12">
+                    <h6 class="mb-1">FBR Digital Invoicing — Real-time (FBR / PRAL)</h6>
+                    <p class="text-muted small mb-1">
+                      Connection settings for the <strong>real</strong> FBR digital invoice — the one that gets a
+                      genuine, verifiable FBR invoice number &amp; QR from FBR's live system.
+                    </p>
+                    <p class="small mb-3" style="color:#b8860b;">
+                      Config only for now. The live submission is built &amp; certified in FBR's sandbox once you add
+                      your token. Needs FBR/IRIS registration + a PRAL Bearer token (your tax consultant arranges this).
+                    </p>
+                  </b-col>
+
+                  <b-col md="4" class="mt-1 mb-3">
+                    <label class="switch switch-primary mr-3">
+                      Enable Digital Invoicing
+                      <input type="checkbox" v-model="pos_settings.fbr_di_enabled">
+                      <span class="slider"></span>
+                    </label>
+                  </b-col>
+
+                  <b-col lg="4" md="4" sm="12">
+                    <b-form-group label="Environment">
+                      <b-form-select v-model="pos_settings.fbr_di_environment" :disabled="!pos_settings.fbr_di_enabled" :options="[
+                        { value: 'sandbox', text: 'Sandbox (testing)' },
+                        { value: 'production', text: 'Production (live)' }
+                      ]"></b-form-select>
+                    </b-form-group>
+                  </b-col>
+
+                  <b-col lg="4" md="4" sm="12">
+                    <b-form-group label="Default sales tax rate (%)">
+                      <input type="number" step="0.01" class="form-control" v-model="pos_settings.fbr_di_default_tax_rate"
+                             :disabled="!pos_settings.fbr_di_enabled" placeholder="e.g. 18">
+                    </b-form-group>
+                  </b-col>
+
+                  <b-col md="12">
+                    <b-form-group label="FBR / PRAL API token (Bearer)">
+                      <textarea class="form-control" rows="2" v-model="pos_settings.fbr_di_token"
+                                :disabled="!pos_settings.fbr_di_enabled"
+                                placeholder="Paste your PRAL / IRIS token (sandbox or production)"></textarea>
+                      <small class="text-muted">You get this from IRIS/PRAL after registration. Stored for this shop only.</small>
+                    </b-form-group>
+                  </b-col>
+
+                  <b-col lg="4" md="4" sm="12">
+                    <b-form-group label="Seller NTN">
+                      <input type="text" class="form-control" v-model="pos_settings.fbr_di_seller_ntn" :disabled="!pos_settings.fbr_di_enabled">
+                    </b-form-group>
+                  </b-col>
+                  <b-col lg="4" md="4" sm="12">
+                    <b-form-group label="Seller STRN">
+                      <input type="text" class="form-control" v-model="pos_settings.fbr_di_seller_strn" :disabled="!pos_settings.fbr_di_enabled">
+                    </b-form-group>
+                  </b-col>
+                  <b-col lg="4" md="4" sm="12">
+                    <b-form-group label="POS registration ID">
+                      <input type="text" class="form-control" v-model="pos_settings.fbr_di_pos_id" :disabled="!pos_settings.fbr_di_enabled">
+                    </b-form-group>
+                  </b-col>
+
                   <!-- ========================= Pay by QR (manual confirm) ========================= -->
                   <b-col md="12"><hr class="mt-2 mb-3"></b-col>
                   <b-col md="12">
@@ -336,6 +409,18 @@ export default {
         payqr_jazzcash_img:'',
         payqr_bank_img:'',
         payqr_raast_img:'',
+        fbr_enabled:false,
+        fbr_reg_number:'',
+        fbr_verify_text:'Verify this invoice through FBR TaxAsaan MobileApp or SMS at 9966 and win exciting prizes in draw',
+        fbr_show_qr:true,
+        fbr_show_barcode:true,
+        fbr_di_enabled:false,
+        fbr_di_environment:'sandbox',
+        fbr_di_token:'',
+        fbr_di_seller_ntn:'',
+        fbr_di_seller_strn:'',
+        fbr_di_pos_id:'',
+        fbr_di_default_tax_rate:0,
       },
 
       // The four Pay-by-QR methods rendered as number + QR-image uploader columns.
@@ -490,6 +575,7 @@ export default {
           show_Warehouse: this.pos_settings.show_Warehouse,  
           is_printable: this.pos_settings.is_printable,
           products_per_page: this.pos_settings.products_per_page,
+          allow_negative_stock: this.pos_settings.allow_negative_stock,
           invoice_paper_size: this.pos_settings.invoice_paper_size,
           print_font_size: this.pos_settings.print_font_size,
           payqr_enabled: this.pos_settings.payqr_enabled,
@@ -507,6 +593,20 @@ export default {
           payqr_bank_img_clear: this.qrImg.bank.clear ? '1' : '',
           payqr_raast_img_data: this.qrImg.raast.data || '',
           payqr_raast_img_clear: this.qrImg.raast.clear ? '1' : '',
+          // FBR Invoice section (display-only)
+          fbr_enabled: this.pos_settings.fbr_enabled,
+          fbr_reg_number: this.pos_settings.fbr_reg_number,
+          fbr_verify_text: this.pos_settings.fbr_verify_text,
+          fbr_show_qr: this.pos_settings.fbr_show_qr,
+          fbr_show_barcode: this.pos_settings.fbr_show_barcode,
+          // FBR Digital Invoicing (real-time) connection settings
+          fbr_di_enabled: this.pos_settings.fbr_di_enabled,
+          fbr_di_environment: this.pos_settings.fbr_di_environment,
+          fbr_di_token: this.pos_settings.fbr_di_token,
+          fbr_di_seller_ntn: this.pos_settings.fbr_di_seller_ntn,
+          fbr_di_seller_strn: this.pos_settings.fbr_di_seller_strn,
+          fbr_di_pos_id: this.pos_settings.fbr_di_pos_id,
+          fbr_di_default_tax_rate: this.pos_settings.fbr_di_default_tax_rate,
         })
         .then(response => {
           Fire.$emit("Event_Pos_Settings");

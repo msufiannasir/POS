@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Model;
 class PairingToken extends Model
 {
     protected $fillable = [
-        'company_id', 'token_hash', 'lan_hint', 'created_by',
+        'company_id', 'token_hash', 'lan_hint', 'device_label', 'created_by',
         'expires_at', 'used_at', 'used_by_device_id',
     ];
 

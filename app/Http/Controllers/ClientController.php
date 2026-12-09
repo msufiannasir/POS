@@ -416,6 +416,17 @@ class ClientController extends BaseController
             ->where('deleted_at', '=', null)
             ->get(['id', 'name', 'phone', 'code'])->keyBy('id');
 
+        // Invoice numbers of each customer's pending bills, so the page can also search by invoice #.
+        $refRows = DB::table('sales')->tenant()
+            ->where('deleted_at', '=', null)
+            ->where('statut', 'completed')
+            ->whereIn('payment_statut', ['unpaid', 'partial'])
+            ->whereRaw('(GrandTotal - paid_amount) > 0.009')
+            ->whereIn('client_id', $rows->pluck('client_id')->all())
+            ->get(['client_id', 'Ref']);
+        $refsByClient = [];
+        foreach ($refRows as $rr) { $refsByClient[$rr->client_id][] = $rr->Ref; }
+
         $data = [];
         foreach ($rows as $r) {
             $client = $clients->get($r->client_id);
@@ -428,6 +439,7 @@ class ClientController extends BaseController
                 'due'           => round($r->total_amount - $r->total_paid, 2),
                 'pending_count' => (int) $r->pending_count,
                 'last_sale'     => $r->last_sale,
+                'invoices'      => $refsByClient[$r->client_id] ?? [],
             ];
         }
 
@@ -439,6 +451,42 @@ class ClientController extends BaseController
             'clients'   => $data,
             'count'     => count($data),
             'total_due' => round(array_sum(array_column($data, 'due')), 2),
+        ]);
+    }
+
+    //------------- One customer's pending credit bills (the breakdown behind their due) -------------\\
+    public function pending_sales(Request $request, $id)
+    {
+        $this->authorizeForUser($request->user('api'), 'view', Client::class);
+
+        $client = Client::where('id', $id)->where('deleted_at', '=', null)->first(['id', 'name', 'phone', 'code']);
+
+        $sales = DB::table('sales')->tenant()
+            ->where('deleted_at', '=', null)
+            ->where('client_id', $id)
+            ->where('statut', 'completed')
+            ->whereIn('payment_statut', ['unpaid', 'partial'])
+            ->whereRaw('(GrandTotal - paid_amount) > 0.009')
+            ->orderBy('date', 'desc')
+            ->get(['id', 'Ref', 'date', 'GrandTotal', 'paid_amount', 'payment_statut']);
+
+        $rows = $sales->map(function ($s) {
+            return [
+                'id'     => $s->id,
+                'Ref'    => $s->Ref,
+                'date'   => $s->date,
+                'total'  => round($s->GrandTotal, 2),
+                'paid'   => round($s->paid_amount, 2),
+                'due'    => round($s->GrandTotal - $s->paid_amount, 2),
+                'status' => $s->payment_statut,
+            ];
+        })->values();
+
+        return response()->json([
+            'success'   => true,
+            'client'    => $client,
+            'rows'      => $rows,
+            'total_due' => round($rows->sum('due'), 2),
         ]);
     }
 

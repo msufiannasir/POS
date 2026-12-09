@@ -294,44 +294,130 @@
       </template>
     </b-modal>
 
-    <!-- Create company modal -->
+    <!-- Create company wizard: Details -> Plan -> Backup -->
     <validation-observer ref="createCompany">
-      <b-modal hide-footer size="md" id="createCompany" title="Create Site">
-        <b-form @submit.prevent="createCompany">
-          <b-row>
-            <b-col md="12" class="mb-2">
-              <label>Site Name *</label>
-              <b-form-input v-model="form.company_name" placeholder="e.g. Zainab Traders" required/>
-            </b-col>
-            <b-col md="12" class="mb-2">
-              <label>Domain</label>
-              <b-form-input v-model="form.domain" placeholder="e.g. mycompany.com or shop.localhost"
-                @input="form.domain = (form.domain || '').toLowerCase().replace(/[^a-z0-9.-]/g,'')"/>
+      <b-modal hide-footer size="lg" id="createCompany" title="Create Site" body-class="cw-body">
+
+        <!-- Stepper -->
+        <div class="cw-steps">
+          <div class="cw-step" :class="{ active: wizardStep===1, done: wizardStep>1 }">
+            <span class="cw-dot">1</span><span class="cw-lbl">Details</span>
+          </div>
+          <div class="cw-bar" :class="{ done: wizardStep>1 }"></div>
+          <div class="cw-step" :class="{ active: wizardStep===2, done: wizardStep>2 }">
+            <span class="cw-dot">2</span><span class="cw-lbl">Plan</span>
+          </div>
+          <div class="cw-bar" :class="{ done: wizardStep>2 }"></div>
+          <div class="cw-step" :class="{ active: wizardStep===3 }">
+            <span class="cw-dot">3</span><span class="cw-lbl">Backup</span>
+          </div>
+        </div>
+
+        <b-form @submit.prevent="wizardStep<3 ? wizardNext() : null">
+
+          <!-- STEP 1 — shop + owner details -->
+          <div v-show="wizardStep===1">
+            <b-row>
+              <b-col md="12" class="mb-2">
+                <label>Site Name *</label>
+                <b-form-input v-model="form.company_name" placeholder="e.g. Zainab Traders"/>
+              </b-col>
+              <b-col md="12" class="mb-2">
+                <label>Domain</label>
+                <b-form-input v-model="form.domain" placeholder="e.g. mycompany.com or shop.localhost"
+                  @input="form.domain = (form.domain || '').toLowerCase().replace(/[^a-z0-9.-]/g,'')"/>
+                <small class="text-muted">
+                  Leave blank to auto-generate. This site will be reachable at
+                  <strong>{{ form.domain ? form.domain : ('yoursite.' + platformDomain) }}</strong>
+                </small>
+              </b-col>
+              <b-col md="6" class="mb-2">
+                <label>Owner Email *</label>
+                <b-form-input type="email" v-model="form.owner_email"/>
+              </b-col>
+              <b-col md="6" class="mb-2">
+                <label>Phone *</label>
+                <b-form-input v-model="form.company_phone" placeholder="e.g. 03001234567"
+                  @input="form.company_phone = (form.company_phone || '').replace(/[^0-9+ -]/g,'')"/>
+              </b-col>
+              <b-col md="6" class="mb-2">
+                <label>Owner First Name</label>
+                <b-form-input v-model="form.owner_firstname"/>
+              </b-col>
+              <b-col md="6" class="mb-2">
+                <label>Owner Last Name</label>
+                <b-form-input v-model="form.owner_lastname"/>
+              </b-col>
+              <b-col md="12" class="mb-2">
+                <label>Owner Password *</label>
+                <b-form-input type="password" v-model="form.owner_password" placeholder="At least 8 characters"/>
+              </b-col>
+            </b-row>
+          </div>
+
+          <!-- STEP 2 — choose a plan + trial -->
+          <div v-show="wizardStep===2">
+            <p class="cw-hint">Choose the plan for this shop. It sets which features are turned on (you can change them later in Feature Control).</p>
+            <div class="cw-plans">
+              <div v-for="p in plans" :key="p.key" class="cw-plan"
+                   :class="{ selected: selectedPlan===p.key }" @click="selectPlan(p.key)">
+                <div v-if="p.key==='max'" class="cw-ribbon">Popular</div>
+                <div class="cw-plan-head">
+                  <span class="cw-radio"><i v-if="selectedPlan===p.key" class="i-Yes"></i></span>
+                  <div>
+                    <div class="cw-plan-name">{{ p.name }}</div>
+                    <div class="cw-plan-price">{{ p.price }}</div>
+                  </div>
+                </div>
+                <div class="cw-plan-tag">{{ p.tagline }}</div>
+                <ul class="cw-feat">
+                  <li v-for="(f,i) in p.included" :key="'i'+i" class="ok"><i class="i-Yes"></i>{{ f }}</li>
+                  <li v-for="(f,i) in p.excluded" :key="'x'+i" class="no"><i class="i-Close"></i>{{ f }}</li>
+                </ul>
+              </div>
+            </div>
+            <label class="cw-trial">
+              <input type="checkbox" v-model="isTrial"/>
+              <span><strong>Start as a trial period</strong> — the shop gets full access to this plan for a limited time, then is reminded to subscribe.</span>
+            </label>
+          </div>
+
+          <!-- STEP 3 — backup setup -->
+          <div v-show="wizardStep===3">
+            <p class="cw-hint">Backups for the <strong>{{ selectedPlanObj.name }}</strong> plan:</p>
+            <div class="cw-backup">
+              <i class="i-Data-Backup"></i>
+              <div>
+                <div class="cw-backup-mode">{{ selectedPlanObj.backup }}</div>
+                <div class="cw-backup-sub">These backups run automatically for this plan — nothing to configure on the shop side.</div>
+              </div>
+            </div>
+
+            <div class="cw-onedrive">
+              <label class="mb-1"><strong>OneDrive folder (optional)</strong></label>
+              <b-form-input v-model="onedriveFolder" placeholder="e.g. C:\Users\Shop\OneDrive\TechsolsPOS-Backups"/>
               <small class="text-muted">
-                Leave blank to auto-generate. This site will be reachable at
-                <strong>{{ form.domain ? form.domain : ('yoursite.' + platformDomain) }}</strong>
+                On a desktop shop with OneDrive installed, point backups at a folder inside OneDrive and they upload to the cloud automatically.
+                Leave blank to use the default local backup folder.
               </small>
-            </b-col>
-            <b-col md="12" class="mb-2">
-              <label>Owner Email *</label>
-              <b-form-input type="email" v-model="form.owner_email" required/>
-            </b-col>
-            <b-col md="6" class="mb-2">
-              <label>Owner First Name</label>
-              <b-form-input v-model="form.owner_firstname"/>
-            </b-col>
-            <b-col md="6" class="mb-2">
-              <label>Owner Last Name</label>
-              <b-form-input v-model="form.owner_lastname"/>
-            </b-col>
-            <b-col md="12" class="mb-2">
-              <label>Owner Password *</label>
-              <b-form-input type="password" v-model="form.owner_password" required/>
-            </b-col>
-            <b-col md="12">
-              <b-button type="submit" variant="primary" :disabled="submitting">Create</b-button>
-            </b-col>
-          </b-row>
+            </div>
+
+            <div class="cw-summary">
+              <div><span>Site</span><strong>{{ form.company_name || '—' }}</strong></div>
+              <div><span>Plan</span><strong>{{ selectedPlanObj.name }}</strong></div>
+              <div><span>Mode</span><strong>{{ isTrial ? 'Trial' : 'Subscription (1 month)' }}</strong></div>
+            </div>
+          </div>
+
+          <!-- Footer nav -->
+          <div class="cw-nav">
+            <b-button v-if="wizardStep>1" variant="outline-secondary" @click="wizardBack" :disabled="submitting">Back</b-button>
+            <span class="cw-nav-spacer"></span>
+            <b-button v-if="wizardStep<3" type="button" variant="primary" @click="wizardNext">Next</b-button>
+            <b-button v-else type="button" variant="success" :disabled="submitting" @click="createCompany">
+              <i class="i-Add mr-1"></i>{{ submitting ? 'Creating…' : 'Create Site' }}
+            </b-button>
+          </div>
         </b-form>
       </b-modal>
     </validation-observer>
@@ -653,8 +739,31 @@ export default {
       dbPwInput: "",
       platformDomain: "eliteposapp.com",   // suffix for subdomains (from PLATFORM_DOMAIN); overwritten by the API
       form: {
-        company_name: "", owner_email: "", owner_firstname: "", owner_lastname: "", owner_password: "", domain: "",
+        company_name: "", owner_email: "", owner_firstname: "", owner_lastname: "", owner_password: "", domain: "", company_phone: "",
       },
+      // Create-Site wizard state (step 1 details -> step 2 plan -> step 3 backup).
+      wizardStep: 1,
+      selectedPlan: "max",
+      isTrial: false,
+      onedriveFolder: "",
+      // Plan cards (display mirror of config/plans.php; the backend maps the chosen key to features).
+      plans: [
+        { key: "basic", name: "Basic", price: "Free",
+          tagline: "Offline desktop POS, core features, manual local backups.",
+          included: ["Full offline POS (desktop .exe)", "All core POS features", "Version update on request", "Local backups — manual only"],
+          excluded: ["Automatic daily backup", "Cloud backups", "Mobile selling", "AI features"],
+          backup: "Local backups — manual only (no cloud)" },
+        { key: "max", name: "Max", price: "Popular",
+          tagline: "Mobile selling, product photos, daily PC backup + 1 month of cloud backups.",
+          included: ["Always on the latest version", "Mobile selling — 1 salesperson", "Mobile product create / update + photos", "Mobile invoice sharing (text)", "Automatic daily backup saved on your PC", "Cloud backups kept 1 month"],
+          excluded: ["AI features"],
+          backup: "Daily backup on your PC  +  cloud backups kept 1 month" },
+        { key: "pro", name: "Pro", price: "All features",
+          tagline: "Everything, plus AI bill reading, two-way sync, daily PC backup + cloud backups.",
+          included: ["Desktop app + cloud, both active", "Two-way sync (offline + cloud)", "Multi-device mobile selling", "Mobile PDF invoice sharing", "Upload old bill pictures (AI reads them)", "Payment-proof attachments", "Automatic daily backup saved on your PC", "Cloud backups kept 1 week"],
+          excluded: [],
+          backup: "Daily backup on your PC  +  cloud backups kept 1 week" },
+      ],
       columns: [
         { label: "Id", field: "id" },
         { label: "Name", field: "name" },
@@ -694,6 +803,10 @@ export default {
     };
   },
   computed: {
+    // The plan card object currently chosen in the wizard (defaults to the first).
+    selectedPlanObj() {
+      return this.plans.find(p => p.key === this.selectedPlan) || this.plans[0];
+    },
     fullLabel() {
       return { ready: "Ready", building: "Building…", error: "Failed", windows_only: "Build on Windows", not_built: "Not built" }[this.full.state] || "";
     },
@@ -926,9 +1039,33 @@ export default {
       }).catch(() => { this.isLoading = false; });
     },
     openCreate() {
-      this.form = { company_name: "", owner_email: "", owner_firstname: "", owner_lastname: "", owner_password: "", domain: "" };
+      this.form = { company_name: "", owner_email: "", owner_firstname: "", owner_lastname: "", owner_password: "", domain: "", company_phone: "" };
+      this.wizardStep = 1;
+      this.selectedPlan = "max";
+      this.isTrial = false;
+      this.onedriveFolder = "";
       this.$bvModal.show("createCompany");
     },
+    // Wizard step 1 -> require the essentials before moving on to plan selection.
+    wizardNext() {
+      if (this.wizardStep === 1) {
+        if (!this.form.company_name || !this.form.owner_email || !this.form.owner_password) {
+          this.makeToast("danger", "Please fill the site name, owner email and password first.");
+          return;
+        }
+        if (!this.form.company_phone || this.form.company_phone.replace(/[^0-9]/g, "").length < 7) {
+          this.makeToast("danger", "Please enter a valid phone number.");
+          return;
+        }
+        if ((this.form.owner_password || "").length < 8) {
+          this.makeToast("danger", "Owner password must be at least 8 characters.");
+          return;
+        }
+      }
+      if (this.wizardStep < 3) this.wizardStep++;
+    },
+    wizardBack() { if (this.wizardStep > 1) this.wizardStep--; },
+    selectPlan(key) { this.selectedPlan = key; },
     openDetail(row) {
       // seed from the row, then refresh from the server for the latest values
       this.detail = { ...row };
@@ -1144,10 +1281,14 @@ export default {
       const payload = { ...this.form };
       payload.slug = (this.form.domain || "").trim();
       delete payload.domain;
+      // Wizard choices: plan, trial flag, and (for cloud/OneDrive backup) an optional folder.
+      payload.plan = this.selectedPlan;
+      payload.is_trial = this.isTrial ? 1 : 0;
+      payload.onedrive_folder = (this.onedriveFolder || "").trim();
       axios.post("super-admin/companies", payload).then(() => {
         this.submitting = false;
         this.$bvModal.hide("createCompany");
-        this.makeToast("success", "Site created — its desktop installer is being generated automatically.");
+        this.makeToast("success", "Site created on the " + this.selectedPlan + " plan — its desktop installer is being generated automatically.");
         this.getCompanies();
       }).catch((e) => {
         this.submitting = false;
@@ -1317,3 +1458,62 @@ export default {
   },
 };
 </script>
+
+<style scoped>
+/* ===== Create-Site wizard ===== */
+.cw-body { padding-top: 10px; }
+.cw-steps { display:flex; align-items:center; justify-content:center; gap:6px; margin:4px 0 20px; }
+.cw-step { display:flex; align-items:center; gap:8px; color:#9aa2ab; font-weight:700; font-size:13px; }
+.cw-step .cw-dot { width:26px; height:26px; border-radius:50%; background:#eceff3; color:#9aa2ab;
+  display:inline-flex; align-items:center; justify-content:center; font-size:13px; transition:.2s; }
+.cw-step.active { color:#2f6bff; }
+.cw-step.active .cw-dot { background:#2f6bff; color:#fff; box-shadow:0 0 0 4px rgba(47,107,255,.15); }
+.cw-step.done .cw-dot { background:#1e9e57; color:#fff; }
+.cw-step.done { color:#1e9e57; }
+.cw-bar { width:46px; height:3px; border-radius:3px; background:#eceff3; }
+.cw-bar.done { background:#1e9e57; }
+.cw-hint { font-size:13px; color:#69707a; margin-bottom:14px; }
+
+/* plan cards */
+.cw-plans { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
+.cw-plan { position:relative; border:1.5px solid #e6e9ee; border-radius:12px; padding:14px; cursor:pointer;
+  transition:.15s; background:#fff; }
+.cw-plan:hover { border-color:#b9c7ff; box-shadow:0 4px 14px rgba(47,107,255,.08); }
+.cw-plan.selected { border-color:#2f6bff; box-shadow:0 6px 18px rgba(47,107,255,.15); }
+.cw-ribbon { position:absolute; top:-10px; right:12px; background:#2f6bff; color:#fff; font-size:10px;
+  font-weight:800; letter-spacing:.4px; padding:2px 10px; border-radius:20px; }
+.cw-plan-head { display:flex; align-items:center; gap:10px; }
+.cw-radio { width:20px; height:20px; border-radius:50%; border:2px solid #cdd4dd; flex:0 0 auto;
+  display:inline-flex; align-items:center; justify-content:center; color:#2f6bff; font-size:12px; }
+.cw-plan.selected .cw-radio { border-color:#2f6bff; }
+.cw-plan-name { font-weight:800; font-size:16px; color:#2a2f36; }
+.cw-plan-price { font-size:12px; font-weight:700; color:#1e9e57; }
+.cw-plan-tag { font-size:11.5px; color:#8a9099; margin:8px 0 10px; min-height:30px; }
+.cw-feat { list-style:none; padding:0; margin:0; }
+.cw-feat li { display:flex; align-items:flex-start; gap:7px; font-size:12px; line-height:1.5; margin-bottom:4px; }
+.cw-feat li i { font-size:13px; margin-top:1px; flex:0 0 auto; }
+.cw-feat li.ok { color:#3a4149; } .cw-feat li.ok i { color:#1e9e57; }
+.cw-feat li.no { color:#aeb4bc; text-decoration:line-through; } .cw-feat li.no i { color:#d99; }
+
+.cw-trial { display:flex; gap:10px; align-items:flex-start; margin-top:16px; padding:12px 14px;
+  background:#f6f9ff; border:1px solid #dbe6ff; border-radius:10px; font-size:13px; color:#3a4149; cursor:pointer; }
+.cw-trial input { margin-top:3px; width:16px; height:16px; }
+
+/* backup step */
+.cw-backup { display:flex; gap:12px; align-items:flex-start; padding:14px; border-radius:10px;
+  background:#f3faf5; border:1px solid #cdecd8; }
+.cw-backup i { font-size:26px; color:#1e9e57; }
+.cw-backup-mode { font-weight:800; color:#1b7a44; font-size:14px; }
+.cw-backup-sub { font-size:12px; color:#5f8a6f; margin-top:2px; }
+.cw-onedrive { margin-top:16px; }
+.cw-summary { margin-top:18px; border-top:1px dashed #e2e6ec; padding-top:12px; display:flex; gap:10px; flex-wrap:wrap; }
+.cw-summary > div { flex:1 1 120px; background:#fafbfc; border:1px solid #eef1f4; border-radius:8px; padding:8px 12px; }
+.cw-summary span { display:block; font-size:11px; color:#9aa2ab; font-weight:700; text-transform:uppercase; letter-spacing:.3px; }
+.cw-summary strong { font-size:14px; color:#2a2f36; }
+
+/* footer nav */
+.cw-nav { display:flex; align-items:center; margin-top:22px; padding-top:14px; border-top:1px solid #eef1f4; }
+.cw-nav-spacer { flex:1 1 auto; }
+
+@media (max-width: 680px){ .cw-plans { grid-template-columns:1fr; } }
+</style>

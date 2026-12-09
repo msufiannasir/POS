@@ -11,6 +11,6 @@ use Illuminate\Database\Eloquent\Model;
 class ScanEvent extends Model
 {
     protected $fillable = [
-        'company_id', 'code', 'qty', 'op', 'status', 'device_id',
+        'company_id', 'code', 'qty', 'op', 'status', 'device_id', 'bill_seq',
     ];
 }

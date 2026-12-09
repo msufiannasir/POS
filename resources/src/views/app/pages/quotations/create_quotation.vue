@@ -114,7 +114,7 @@
                     <div class="input-with-icon">
                       <img src="/assets_setup/scan.png" alt="Scan" class="scan-icon" @click="showModal">
                       <input :placeholder="$t('Scan_Search_Product_by_Code_Name')"
-                        @input='e => search_input = e.target.value' @keyup="search(search_input)"
+                        @input='e => search_input = e.target.value' @keyup="onSearchKeyup"
                         @keydown="onSearchKeydown" @focus="handleFocus" @blur="handleBlur"
                         ref="product_autocomplete" class="autocomplete-input" />
                     </div>
@@ -131,7 +131,7 @@
                     <i class="i-Receipt-4"></i> Scan Bill
                   </button>
                   <bill-scanner ref="billScanner" :products="products" mode="sale"
-                    :currency-sym="currentUser.currency" @confirm="onBillScanned" />
+                    :currency-sym="currentUser.currency" @confirm="onBillScanned" @closed="billScanOpen = false" />
                 </b-col>
 
                 <!-- Order products  -->
@@ -279,6 +279,10 @@
                         <td>{{ currentUser.currency }} {{ quote.shipping.toFixed(2) }}</td>
                       </tr>
                       <tr>
+                        <td class="bold">Carriage Fee</td>
+                        <td>{{ currentUser.currency }} {{ (parseFloat(quote.carriage_fee) || 0).toFixed(2) }}</td>
+                      </tr>
+                      <tr>
                         <td>
                           <span class="font-weight-bold">{{ $t('Total') }}</span>
                         </td>
@@ -378,6 +382,22 @@
                           { label: 'Pending', value: 'pending' }
                         ]"></v-select>
                       <b-form-invalid-feedback>{{ errors[0] }}</b-form-invalid-feedback>
+                    </b-form-group>
+                  </validation-provider>
+                </b-col>
+
+                <!-- Carriage Fee -->
+                <b-col lg="4" md="4" sm="12" class="mb-3"
+                  v-if="currentUserPermissions && currentUserPermissions.includes('edit_tax_discount_shipping_quotation')">
+                  <validation-provider name="Carriage Fee" :rules="{ regex: /^\d*\.?\d*$/ }" v-slot="validationContext">
+                    <b-form-group label="Carriage Fee">
+                      <b-input-group :append="currentUser.currency">
+                        <b-form-input :state="getValidationState(validationContext)"
+                          aria-describedby="CarriageFee-feedback" label="Carriage Fee" v-model.number="quote.carriage_fee"
+                          @keyup="keyup_Carriage()"></b-form-input>
+                      </b-input-group>
+                      <b-form-invalid-feedback id="CarriageFee-feedback">{{ validationContext.errors[0]
+                      }}</b-form-invalid-feedback>
                     </b-form-group>
                   </validation-provider>
                 </b-col>
@@ -546,6 +566,7 @@ import offlineOps from "../../../../offline/offlineOps";
 import offlineDb from "../../../../offline/offlineDb";
 import { netState } from "../../../../offline/connectivity";
 import BillScanner from "../../../../components/BillScanner.vue";
+import { smartSearch, isBarcodeTerm } from "../../../../utils/smartSearch";
 
 export default {
   components: { BillScanner },
@@ -557,6 +578,7 @@ export default {
       focused: false,
       highlightedIndex: -1,
       timer: null,
+      billScanOpen: false,   // a Bill Scanner review modal is open (manual or pushed from the phone)
       search_input: '',
       description_of_estimate: '',    // Extreme Performance
       product_filter: [],
@@ -593,6 +615,7 @@ export default {
         tax_rate: 0,
         TaxNet: 0,
         shipping: 0,
+        carriage_fee: 0,
         discount: 0,
         discount_percent: 0,
         discount_flat: 0,
@@ -691,6 +714,12 @@ export default {
     },
 
     // Keyboard navigation of the product search dropdown (↑/↓ to move, Enter to add, Esc to close).
+    // Runs the search on keyup, but IGNORES navigation keys so arrow/Enter/Esc don't re-filter and
+    // reset the highlighted row (that's what broke arrow-key navigation here).
+    onSearchKeyup(e) {
+      if (e && (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === 'Escape')) return;
+      this.search(this.search_input);
+    },
     onSearchKeydown(e) {
       if (!this.product_filter.length) return;
       if (e.key === 'ArrowDown') {
@@ -817,7 +846,29 @@ export default {
         this.makeToast("warning", "Select a warehouse first.", "Scan bill");
         return;
       }
-      if (this.$refs.billScanner) this.$refs.billScanner.open();
+      if (this.$refs.billScanner) { this.billScanOpen = true; this.$refs.billScanner.open(); }
+    },
+    // A paired phone scanned a bill for Estimate → pull the pending items and open the review
+    // (the AI read already happened on the phone). Polled while this page is open; best-effort.
+    billPull() {
+      try { if (!this.$store.getters["offline/isOnline"]) return; } catch (e) { /* ignore */ }
+      if (!this.$featureOn("bill_scanner")) return;
+      if (this.billScanOpen || !this.$refs.billScanner) return;
+      axios.get("bill-pull", { params: { target: "estimate" } }).then(({ data }) => {
+        const bill = data && data.bill;
+        if (!bill || !bill.items || !bill.items.length) return;
+        this.billScanOpen = true;
+        this.$refs.billScanner.openWith(bill.items, "");
+        this.makeToast("success", "Bill scanned on the phone — review the items.", "Scan bill");
+      }).catch(() => {});
+    },
+    startBillPull() {
+      this.stopBillPull();
+      if (!this.$featureOn("bill_scanner")) return;
+      this._billPullTimer = setInterval(() => this.billPull(), 4000);
+    },
+    stopBillPull() {
+      if (this._billPullTimer) { clearInterval(this._billPullTimer); this._billPullTimer = null; }
     },
     // Auto-open when arriving from the menu "Scan → New Estimate" link (?scan=1), once the
     // warehouse + product list are ready. Called after products load and from mounted.
@@ -1062,37 +1113,27 @@ export default {
         this.timer = null;
       }
 
-      if (this.search_input.length < 2) {
+      // Search on a SINGLE letter, with a snappy debounce + null-safe filters — same as Quick Sale.
+      if (this.search_input.length < 1) {
         this.highlightedIndex = -1;
         return this.product_filter = [];
       }
       if (this.quote.warehouse_id != "" && this.quote.warehouse_id != null) {
         this.timer = setTimeout(() => {
-          const product_filter = this.products.filter(product => product.code === this.search_input || product.barcode.includes(this.search_input));
-          if (product_filter.length === 1) {
-            this.SearchProduct(product_filter[0])
-          } else {
-            this.product_filter = this.products.filter(product => {
-              return (
-                product.name.toLowerCase().includes(this.search_input.toLowerCase()) ||
-                product.code.toLowerCase().includes(this.search_input.toLowerCase()) ||
-                product.barcode.toLowerCase().includes(this.search_input.toLowerCase())
-              );
-            });
-
-            // Highlight the first match so ↑/↓ + Enter works right away.
-            this.highlightedIndex = this.product_filter.length ? 0 : -1;
-
-            // Check if product_filter is empty and show alert
-            if (this.product_filter.length <= 0) {
-              this.makeToast(
-                "warning",
-                "Product Not Found",
-                "Warning"
-              );
-            }
+          const term = (this.search_input || "").trim();
+          // Auto-add ONLY for a real barcode scan (pure digits, exact match).
+          if (isBarcodeTerm(term)) {
+            const exact = this.products.filter(p => p.code === term || p.barcode === term);
+            if (exact.length === 1) { this.SearchProduct(exact[0]); return; }
           }
-        }, 800);
+          // Smart, order-independent, typo-tolerant search.
+          this.product_filter = smartSearch(this.products, this.search_input, 60);
+          // Highlight the first match so ↑/↓ + Enter works right away.
+          this.highlightedIndex = this.product_filter.length ? 0 : -1;
+          if (this.product_filter.length <= 0) {
+            this.makeToast("warning", "Product Not Found", "Warning");
+          }
+        }, 250);
       } else {
         this.makeToast(
           "warning",
@@ -1343,6 +1384,14 @@ export default {
       }
     },
 
+    //---------- keyup Carriage Fee
+    keyup_Carriage() {
+      if (isNaN(this.quote.carriage_fee) || this.quote.carriage_fee === '') {
+        this.quote.carriage_fee = 0;
+      }
+      this.Calcul_Total();
+    },
+
     //------------------------------Formetted Numbers -------------------------\\
     formatNumber(number, dec) {
       const value = (typeof number === "string"
@@ -1381,7 +1430,7 @@ export default {
         (total_without_discount * this.quote.tax_rate) / 100
       );
       this.GrandTotal = parseFloat(
-        total_without_discount + this.quote.TaxNet + this.quote.shipping
+        total_without_discount + this.quote.TaxNet + this.quote.shipping + (parseFloat(this.quote.carriage_fee) || 0)
       );
 
       var grand_total = this.GrandTotal.toFixed(2);
@@ -1453,6 +1502,7 @@ export default {
           TaxNet: this.quote.TaxNet ? this.quote.TaxNet : 0,
           Discount: this.quote.discount ? this.quote.discount : 0,
           shipping: this.quote.shipping ? this.quote.shipping : 0,
+          carriage_fee: this.quote.carriage_fee ? this.quote.carriage_fee : 0,
           details: this.details
         };
 
@@ -1615,6 +1665,12 @@ export default {
     this._draftRaw = null;
     try { this._draftRaw = localStorage.getItem(this.draftKey()); } catch (e) { /* ignore */ }
     this.GetElements();
+  },
+  mounted() {
+    this.startBillPull();
+  },
+  beforeDestroy() {
+    this.stopBillPull();
   }
 };
 </script>

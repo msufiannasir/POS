@@ -189,7 +189,7 @@
                      || currentUserPermissions.includes('attendance')
                      || currentUserPermissions.includes('leave')
                      || currentUserPermissions.includes('holiday')
-                     || currentUserPermissions.includes('payroll ')
+                     || currentUserPermissions.includes('payroll')
                      )"
                      
             @mouseenter="toggleSubMenu"
@@ -378,15 +378,7 @@
           data-parent="products"
           :class="{ 'd-block': selectedParentMenu == 'products' }"
         >
-          <li
-            class="nav-item"
-            v-if="currentUserPermissions && currentUserPermissions.includes('products_add')"
-          >
-            <router-link tag="a" class to="/app/products/store">
-              <i class="nav-icon i-Add-File"></i>
-              <span class="item-name">{{$t('AddProduct')}}</span>
-            </router-link>
-          </li>
+          <!-- Priority order (per request): Products, Categories, Brands first. -->
           <li
             class="nav-item"
             v-if="currentUserPermissions && currentUserPermissions.includes('products_view')"
@@ -394,6 +386,33 @@
             <router-link tag="a" class to="/app/products/list">
               <i class="nav-icon i-Files"></i>
               <span class="item-name">{{$t('productsList')}}</span>
+            </router-link>
+          </li>
+          <li
+            class="nav-item"
+            v-if="currentUserPermissions && currentUserPermissions.includes('category')"
+          >
+            <router-link tag="a" class to="/app/products/Categories">
+              <i class="nav-icon i-Duplicate-Layer"></i>
+              <span class="item-name">{{$t('Categories')}}</span>
+            </router-link>
+          </li>
+          <li
+            class="nav-item"
+            v-if="currentUserPermissions && currentUserPermissions.includes('brand')"
+          >
+            <router-link tag="a" class to="/app/products/Brands">
+              <i class="nav-icon i-Bookmark"></i>
+              <span class="item-name">{{$t('Brand')}}</span>
+            </router-link>
+          </li>
+          <li
+            class="nav-item"
+            v-if="currentUserPermissions && currentUserPermissions.includes('products_add')"
+          >
+            <router-link tag="a" class to="/app/products/store">
+              <i class="nav-icon i-Add-File"></i>
+              <span class="item-name">{{$t('AddProduct')}}</span>
             </router-link>
           </li>
           <li
@@ -413,24 +432,6 @@
             <router-link tag="a" class to="/app/products/count_stock">
               <i class="nav-icon i-Check-2"></i>
               <span class="item-name">{{$t('CountStock')}}</span>
-            </router-link>
-          </li>
-           <li
-            class="nav-item"
-            v-if="currentUserPermissions && currentUserPermissions.includes('category')"
-          >
-            <router-link tag="a" class to="/app/products/Categories">
-              <i class="nav-icon i-Duplicate-Layer"></i>
-              <span class="item-name">{{$t('Categories')}}</span>
-            </router-link>
-          </li>
-          <li
-            class="nav-item"
-            v-if="currentUserPermissions && currentUserPermissions.includes('brand')"
-          >
-            <router-link tag="a" class to="/app/products/Brands">
-              <i class="nav-icon i-Bookmark"></i>
-              <span class="item-name">{{$t('Brand')}}</span>
             </router-link>
           </li>
           <li
@@ -671,6 +672,15 @@
             <router-link tag="a" class to="/app/sales/list">
               <i class="nav-icon i-Files"></i>
               <span class="item-name">{{$t('ListSales')}}</span>
+            </router-link>
+          </li>
+          <li
+            class="nav-item"
+            v-if="featureOn('mobile_sale_approval') && currentUserPermissions && (currentUserPermissions.includes('Sales_view') || currentUserPermissions.includes('Pos_view'))"
+          >
+            <router-link tag="a" class to="/app/mobile_sales">
+              <i class="nav-icon i-Smartphone-4"></i>
+              <span class="item-name">Mobile Sale</span>
             </router-link>
           </li>
           <li

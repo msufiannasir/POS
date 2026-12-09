@@ -58,6 +58,9 @@ class EnsureDesktopDb
             DesktopHardening::ensureHardened();
             // Keep the launcher in step with the code (it lives outside www, so OTA can't swap it).
             DesktopLauncher::ensureCurrent();
+            // Automatic daily backup (Max/Pro desktop shops). Desktop-only, once/day, spawned
+            // detached so it never blocks this request. No-op on the cloud and for Basic shops.
+            \App\Support\BackupEngine::runOncePerDay();
 
             // LICENSE GATE (desktop-only, fail-open until the cloud asserts licensing): once this
             // install is blocked or needs activation, hard-stop the POS by rejecting its API calls

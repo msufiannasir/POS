@@ -18,6 +18,7 @@ class Kernel extends ConsoleKernel
         //
         'App\Console\Commands\DatabaseBackUp',
         'App\Console\Commands\OfflineReplay',
+        'App\Console\Commands\SaleInvoicesPurge',
     ];
 
     /**
@@ -31,10 +32,23 @@ class Kernel extends ConsoleKernel
        
         $schedule->command('database:backup');
 
+        // Automatic DAILY backup for desktop shops on Max/Pro (dated local dump + OneDrive cloud
+        // copy + plan-based retention). Fires when the scheduler runs; EnsureDesktopDb also triggers
+        // it opportunistically once/day on desktop because there's no always-on cron there.
+        $schedule->command('backup:daily')->dailyAt('01:30')->withoutOverlapping();
+
+        // Recompute each shop's storage usage snapshot (DB + uploaded files) once a day so the
+        // super-admin command center reads a fresh number without a live scan on page load.
+        $schedule->command('storage:recompute')->dailyAt('02:00')->withoutOverlapping();
+
         // Retention: delete credit proof attachments older than 30 days (row + file). Fires only
         // when the scheduler/cron is running; Credit History also purges opportunistically once/day
         // because the Hostinger cron is currently empty.
         $schedule->command('credit:purge-proofs')->daily();
+
+        // Retention: delete server-stored invoice PDF copies (Quick Sale "View invoice" preview)
+        // older than 30 days. Harmless — the invoice re-generates from the sale on demand.
+        $schedule->command('invoices:purge')->daily();
 
         // Drain the offline spool into the live DB every minute (no-op when empty / DB down).
         // Requires the Laravel scheduler to be running; login also triggers a replay.

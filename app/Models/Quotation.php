@@ -14,7 +14,7 @@ class Quotation extends Model
 
     protected $fillable = [
         'date', 'Ref', 'client_id', 'customer_name', 'customer_phone', 'customer_address', 'note', 'engine_no', 'kilometer', 'color', 'chasis_vin', 'reg_no', 'make_model', 'GrandTotal', 'warehouse_id', 'user_id', 'statut',
-        'notes', 'discount', 'shipping', 'TaxNet', 'tax_rate', 'description_of_estimate', 'created_at', 'updated_at', 'deleted_at',
+        'notes', 'discount', 'shipping', 'carriage_fee', 'TaxNet', 'tax_rate', 'description_of_estimate', 'created_at', 'updated_at', 'deleted_at',
     ];
 
     protected $casts = [

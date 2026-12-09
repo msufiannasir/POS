@@ -31,6 +31,31 @@
         </div>
       </div>
 
+      <!-- Sales channels & phone activity: where sales came from (site till vs phones) + what the
+           phones scanned to the till. Numbers are TODAY, with the last 7 days shown in grey. -->
+      <div class="da-channels">
+        <div class="da-ch-cell">
+          <div class="da-ch-label"><i class="i-Shop"></i> Site bill sales</div>
+          <div class="da-ch-amt">{{ cur }} {{ fmt(mobile_activity.site_sales.today.total) }}</div>
+          <div class="da-ch-sub">{{ mobile_activity.site_sales.today.count }} bill{{ mobile_activity.site_sales.today.count === 1 ? '' : 's' }} today · {{ mobile_activity.site_sales.week.count }} in 7 days</div>
+        </div>
+        <div class="da-ch-cell">
+          <div class="da-ch-label"><i class="i-Smartphone-4"></i> Mobile “Sell here” sales</div>
+          <div class="da-ch-amt da-ch-blue">{{ cur }} {{ fmt(mobile_activity.mobile_sales.today.total) }}</div>
+          <div class="da-ch-sub">{{ mobile_activity.mobile_sales.today.count }} sale{{ mobile_activity.mobile_sales.today.count === 1 ? '' : 's' }} today · {{ mobile_activity.mobile_sales.week.count }} in 7 days</div>
+        </div>
+        <div class="da-ch-cell">
+          <div class="da-ch-label"><i class="i-Bar-Code"></i> Scanned from phones</div>
+          <div class="da-ch-amt da-ch-amt-sm">{{ mobile_activity.scan_items.today }} item{{ mobile_activity.scan_items.today === 1 ? '' : 's' }} · {{ mobile_activity.scan_bills.today }} bill{{ mobile_activity.scan_bills.today === 1 ? '' : 's' }}</div>
+          <div class="da-ch-sub">sent to the till today · 7d: {{ mobile_activity.scan_items.week }} items · {{ mobile_activity.scan_bills.week }} bills</div>
+        </div>
+        <div class="da-ch-cell">
+          <div class="da-ch-label"><i class="i-Receipt-4"></i> All sales (both)</div>
+          <div class="da-ch-amt da-ch-grey">{{ cur }} {{ fmt(mobile_activity.total_sales.today.total) }}</div>
+          <div class="da-ch-sub">{{ mobile_activity.total_sales.today.count }} bill{{ mobile_activity.total_sales.today.count === 1 ? '' : 's' }} today · {{ mobile_activity.total_sales.week.count }} in 7 days</div>
+        </div>
+      </div>
+
       <div class="da-grid">
 
       <!-- 1. Reorder today -->
@@ -206,6 +231,34 @@
         <router-link class="da-link da-link-purple" to="/app/activity_log">See full activity log →</router-link>
       </div>
 
+      <!-- 8b. Stock changes by staff — who edited a product's quantity (set/add stock).
+           Shown only when the backend supplies rows (keeps it hidden until that feature ships). -->
+      <div v-if="stock_changes.rows.length" class="da-card da-amber">
+        <div class="da-card-head">
+          <span class="da-ico"><i class="i-Pen-5"></i></span>
+          <div>
+            <div class="da-card-title">Stock changes by staff</div>
+            <div class="da-card-sub">Who changed a product's quantity · last {{ stock_changes.window_days }} days</div>
+          </div>
+          <div class="da-count">{{ stock_changes.count }}</div>
+        </div>
+        <div v-if="!stock_changes.rows.length" class="da-empty">No stock edits by staff. ✅</div>
+        <table v-else class="da-table">
+          <thead><tr><th>Staff</th><th>Change</th><th class="text-right">Diff</th><th>When</th></tr></thead>
+          <tbody>
+            <tr v-for="(s, i) in stock_changes.rows" :key="i">
+              <td class="da-strong">{{ s.user }}</td>
+              <td class="da-code">{{ s.description }}</td>
+              <td class="text-right da-strong" :class="(s.delta || 0) < 0 ? 'da-zero' : 'da-amber-txt'">
+                {{ (s.delta || 0) < 0 ? '−' : '+' }}{{ fmt(Math.abs(s.delta || 0)) }}
+              </td>
+              <td class="da-code">{{ whenShort(s.when) }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <router-link class="da-link" to="/app/activity_log">See full activity log →</router-link>
+      </div>
+
       <!-- 9. Stock mismatch -->
       <div class="da-card da-red">
         <div class="da-card-head">
@@ -278,8 +331,17 @@ export default {
       unusual_returns: { count: 0, window_days: 30, total: 0, returns: [] },
       cash_mismatch: { count: 0, window_days: 7, shortage: 0, shifts: [] },
       staff_activity: { count: 0, users: 0, window_days: 7, by_user: [] },
+      stock_changes: { count: 0, window_days: 7, rows: [] },
       stock_mismatch: { count: 0, window_days: 7, items: [] },
       slow_movers: { count: 0, days: 30, value: 0, products: [] },
+      mobile_activity: {
+        enabled: false,
+        scan_items:   { today: 0, week: 0 },
+        scan_bills:   { today: 0, week: 0 },
+        mobile_sales: { today: { count: 0, total: 0 }, week: { count: 0, total: 0 } },
+        site_sales:   { today: { count: 0, total: 0 }, week: { count: 0, total: 0 } },
+        total_sales:  { today: { count: 0, total: 0 }, week: { count: 0, total: 0 } },
+      },
     };
   },
   computed: {
@@ -298,6 +360,13 @@ export default {
     fmt(n) {
       const v = parseFloat(n) || 0;
       return v.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+    },
+    // Short "when" for the stock-changes card (e.g. "Dec 1, 14:30").
+    whenShort(s) {
+      if (!s) return "";
+      const d = new Date(String(s).replace(" ", "T"));
+      if (isNaN(d.getTime())) return String(s);
+      return d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
     },
     actLabel(a) {
       const m = { "sale.delete": "Deleted sale", "discount.large": "Big discount", "customer.delete": "Deleted customer" };
@@ -321,8 +390,10 @@ export default {
         if (d.unusual_returns) this.unusual_returns = d.unusual_returns;
         if (d.cash_mismatch) this.cash_mismatch = d.cash_mismatch;
         if (d.staff_activity) this.staff_activity = d.staff_activity;
+        if (d.stock_changes) this.stock_changes = d.stock_changes;
         if (d.stock_mismatch) this.stock_mismatch = d.stock_mismatch;
         if (d.slow_movers) this.slow_movers = d.slow_movers;
+        if (d.mobile_activity) this.mobile_activity = d.mobile_activity;
       }).catch(() => {
         this.makeToast("danger", "Could not load daily alerts.", "Failed");
       }).finally(() => { this.isLoading = false; });
@@ -344,6 +415,16 @@ export default {
 .da-banner-amt { font-size:30px; font-weight:800; line-height:1.1; }
 .da-banner-amt2 { color:#7fd8a6; }
 .da-banner-sub { font-size:12px; color:#aeb8c6; margin-top:2px; }
+.da-channels { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:14px; margin-bottom:18px; }
+@media (max-width: 1100px){ .da-channels { grid-template-columns:repeat(2, minmax(0,1fr)); } }
+@media (max-width: 560px){ .da-channels { grid-template-columns:1fr; } }
+.da-ch-cell { background:#fff; border-radius:12px; padding:14px 16px; box-shadow:0 2px 10px rgba(0,0,0,.05); border-left:4px solid #3a4d63; }
+.da-ch-label { font-size:12px; text-transform:uppercase; letter-spacing:.4px; color:#8a94a6; display:flex; align-items:center; gap:6px; }
+.da-ch-amt { font-size:24px; font-weight:800; line-height:1.15; color:#2b3a4b; margin-top:4px; }
+.da-ch-amt-sm { font-size:18px; }
+.da-ch-blue { color:#2f74d0; }
+.da-ch-grey { color:#5a6475; }
+.da-ch-sub { font-size:12px; color:#9aa6b6; margin-top:3px; }
 .da-grid { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:18px; }
 @media (max-width: 900px){ .da-grid { grid-template-columns:1fr; } }
 .da-card { background:#fff; border-radius:12px; padding:18px; box-shadow:0 2px 10px rgba(0,0,0,.05); border-top:4px solid #ccc; }

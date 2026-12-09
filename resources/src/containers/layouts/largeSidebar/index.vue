@@ -1,5 +1,13 @@
 <template>
-  <div class="app-admin-wrap layout-sidebar-large clearfix" :class="{ 'has-sa-bar': isSuperAdmin }">
+  <div class="app-admin-wrap layout-sidebar-large clearfix" :class="{ 'has-sa-bar': isSuperAdmin, 'has-sub-bar': !!subBanner }">
+    <!-- Subscription / trial expiry bar: a FULL-WIDTH strip ABOVE the header (normal document
+         flow → it pushes the header down and can never overlap or hide the menu). Shows only
+         inside the warning window (last `warn_days`) or once expired. -->
+    <div v-if="subBanner" class="sub-expiry-bar" :class="'sub-expiry-' + subBanner.level">
+      <span class="sub-expiry-msg">{{ subBanner.icon }} {{ subBanner.text }}</span>
+      <button type="button" class="sub-expiry-btn" @click="renewSubscription">{{ subBanner.cta }}</button>
+    </div>
+
     <top-nav />
 
     <!-- Dedicated super-admin navbar (second row), platform super-admin only -->
@@ -49,6 +57,9 @@
         <appFooter />
       </div>
     </main>
+
+    <!-- AI Voice Assistant (Phase 1, read-only). Self-gates on feature + products_view. -->
+    <voice-assistant />
   </div>
 </template>
 
@@ -57,6 +68,7 @@ import Sidebar from "./Sidebar";
 import TopNav from "./TopNav";
 import SuperAdminBar from "./SuperAdminBar";
 import appFooter from "../common/footer";
+import VoiceAssistant from "../../../components/VoiceAssistant.vue";
 import axios from "axios";
 import { mapGetters, mapActions } from "vuex";
 
@@ -66,6 +78,7 @@ export default {
     TopNav,
     SuperAdminBar,
     appFooter,
+    VoiceAssistant,
   },
   data() {
     return {
@@ -77,9 +90,41 @@ export default {
     isSuperAdmin() { return !!(this.currentUser && this.currentUser.is_super_admin); },
     sessionExpired() { return this.$store.getters["offline/offlineSessionExpired"]; },
     sessionExpiredPending() { return this.$store.getters["offline/offlineSessionExpiredPending"]; },
+    // Subscription / trial expiry bar. Returns null unless the shop's plan/trial ends within
+    // `warn_days` days (or has already expired). Super-admin + status 'none' => no bar.
+    subBanner() {
+      const s = this.currentUser && this.currentUser.subscription;
+      if (!s || !s.status || s.status === "none") return null;
+      const warn = Number(s.warn_days) || 30;
+      const days = Number(s.days_left);
+      const isTrial = s.status === "trial";
+      const kind = isTrial ? "free trial" : "subscription";
+      const cta = (s.support_whatsapp || "").replace(/[^0-9]/g, "") ? "Renew / Contact us" : "Contact us to renew";
+      if (s.status === "expired") {
+        return { level: "danger", icon: "⛔", cta,
+          text: "Your " + kind + " has expired. Please renew now to avoid your account being suspended." };
+      }
+      if (!isFinite(days) || days > warn) return null;   // more than a month away → no bar
+      const left = days <= 0 ? "ends today" : (days === 1 ? "ends in 1 day" : "ends in " + days + " days");
+      return { level: days <= 3 ? "danger" : "warn", icon: days <= 3 ? "⛔" : "⏳", cta,
+        text: "Your " + kind + " " + left + " — please renew to avoid your account being suspended." };
+    },
   },
   methods: {
     goSignIn() { window.location.href = "/login"; },
+    // Renew: open WhatsApp to the support number if one is configured, else a "contact support" toast.
+    renewSubscription() {
+      const s = (this.currentUser && this.currentUser.subscription) || {};
+      const phone = (s.support_whatsapp || "").replace(/[^0-9]/g, "");
+      const site = (this.currentUser && this.currentUser.username) || "my shop";
+      const msg = "Hello, I would like to renew my Techsols POS subscription for " + site + ".";
+      if (phone) {
+        window.open("https://wa.me/" + phone + "?text=" + encodeURIComponent(msg), "_blank");
+      } else {
+        this.$bvToast.toast("Please contact Techsols POS support to renew your subscription.",
+          { title: "Renew subscription", variant: "info", solid: true });
+      }
+    },
     returnToSuperAdmin() {
       axios.post("/super-admin/stop-impersonate", {}, { baseURL: '' }).then(({ data }) => {
         localStorage.removeItem("impersonating_company");
@@ -95,6 +140,35 @@ export default {
 };
 </script>
 <style>
+/* ---- Subscription / trial expiry bar ----
+   A FULL-WIDTH strip pinned to the very top of the viewport (position:fixed), ABOVE the
+   fixed header. The header itself is `position:fixed` in this theme and the content is
+   cleared by `.main-content-wrap { margin-top:80px }`. So when the bar is present we push
+   the fixed header DOWN by the bar height and add that height to the content offset — this
+   way the bar never overlaps or hides the header, and nothing floats while scrolling.
+   These offsets apply ONLY under `.has-sub-bar`, so users/super-admins without the bar are
+   completely unaffected. */
+.sub-expiry-bar {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 1101;
+  height: 44px; display: flex; align-items: center; justify-content: center; gap: 16px;
+  padding: 0 20px; font-size: 13.5px; font-weight: 700; text-align: center;
+  box-shadow: 0 2px 6px rgba(0,0,0,.12);
+}
+.sub-expiry-warn   { background: #fff3cd; color: #8a5a00; border-bottom: 1px solid #ffe08a; }
+.sub-expiry-danger { background: #fdecec; color: #b42318; border-bottom: 1px solid #f3b4ae; }
+.sub-expiry-msg { line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sub-expiry-btn {
+  background: #b42318; color: #fff; border: none; border-radius: 16px; padding: 5px 16px;
+  font-size: 12.5px; font-weight: 800; cursor: pointer; white-space: nowrap; flex: 0 0 auto;
+}
+.sub-expiry-warn .sub-expiry-btn { background: #8a5a00; }
+.sub-expiry-btn:hover { opacity: .92; }
+/* Make room for the 44px bar: the fixed header drops below it, content clears both. */
+.has-sub-bar .main-header { top: 44px !important; }
+.has-sub-bar .main-content-wrap { margin-top: 124px !important; }
+/* Super-admin second bar (SuperAdminBar) is fixed too in some themes — keep it below the strip. */
+.has-sub-bar.has-sa-bar .main-content-wrap { margin-top: 124px !important; }
+
 /* ---- Horizontal top menu mode ----
    The main navigation now lives in the top header (TopMenu.vue). Hide the old
    left sidebar entirely and let the content use the full width. */

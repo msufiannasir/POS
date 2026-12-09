@@ -27,15 +27,16 @@ class MobilePairController extends Controller
     private const TOKEN_TTL_MINUTES = 10;
 
     /** Create + store a one-time pairing token for a company; returns the RAW token (for the QR). */
-    private function createPairing(int $companyId, ?string $lanHint, $createdBy): string
+    private function createPairing(int $companyId, ?string $lanHint, $createdBy, ?string $label = null): string
     {
         $raw = Str::upper(Str::random(40));
         PairingToken::create([
-            'company_id' => $companyId,
-            'token_hash' => PairingToken::hashToken($raw),
-            'lan_hint'   => $lanHint,
-            'created_by' => $createdBy,
-            'expires_at' => now()->addMinutes(self::TOKEN_TTL_MINUTES),
+            'company_id'   => $companyId,
+            'token_hash'   => PairingToken::hashToken($raw),
+            'lan_hint'     => $lanHint,
+            'device_label' => $label ? mb_substr(trim($label), 0, 120) : null,
+            'created_by'   => $createdBy,
+            'expires_at'   => now()->addMinutes(self::TOKEN_TTL_MINUTES),
         ]);
         return $raw;
     }
@@ -69,7 +70,9 @@ class MobilePairController extends Controller
         if (!$cid) {
             return response()->json(['message' => 'Select a site first (use "Select Site" at the top) — a pairing QR connects a phone to one shop.'], 422);
         }
-        $raw = $this->createPairing((int) $cid, null, optional($request->user())->id);
+        // The shop names the phone here ("Ali's phone"); that name rides on the pairing token and
+        // becomes the device label at pair time, so the phone's bills/sales are tagged with it.
+        $raw = $this->createPairing((int) $cid, null, optional($request->user())->id, $request->input('label'));
 
         return response()->json([
             'token'       => $raw,
@@ -194,15 +197,37 @@ class MobilePairController extends Controller
             return response()->json(['message' => 'This site has no user to pair with yet.'], 422);
         }
 
+        // MULTIPLE phones per shop are allowed — each pairs from its own QR and gets its own token,
+        // so several staff can scan/sell at once. We only revoke a prior pairing for the SAME physical
+        // device (matched by fingerprint), so re-pairing one phone replaces its token without leaving
+        // two live tokens for it (the stale-token mix-up that caused phantom 401s). Different phones
+        // (different or absent fingerprint) stay paired side by side.
+        try {
+            $fp = $request->input('device_fingerprint');
+            if ($fp) {
+                $dups = MobileDevice::where('company_id', $row->company_id)->where('user_id', $user->id)
+                    ->where('device_fingerprint', $fp)->where('status', 'active')->get();
+                foreach ($dups as $old) {
+                    if ($old->oauth_token_id) { Token::where('id', $old->oauth_token_id)->update(['revoked' => true]); }
+                    $old->forceFill(['status' => 'revoked'])->save();
+                }
+            }
+        } catch (\Throwable $e) { /* best-effort cleanup */ }
+
+        // The phone's display name = the name the shop typed when generating the QR (rides on the
+        // pairing token), falling back to anything the phone itself sent. Used on the token name,
+        // the device row, and every bill/sale that phone drives on the till.
+        $label = $row->device_label ?: $request->input('device_label');
+
         // NOTE (hardening, plan Phase 4): the phone currently receives a full-access token for this
         // user. A scoped/dedicated scanner identity is deferred — pairing is revocable here.
-        $result = $user->createToken('Mobile Scanner' . ($request->input('device_label') ? ': ' . $request->input('device_label') : ''));
+        $result = $user->createToken('Mobile Scanner' . ($label ? ': ' . $label : ''));
 
         $device = MobileDevice::create([
             'company_id'         => $row->company_id,
             'user_id'            => $user->id,
             'device_fingerprint' => $request->input('device_fingerprint'),
-            'device_label'       => $request->input('device_label'),
+            'device_label'       => $label,
             'oauth_token_id'     => $result->token->id,
             'status'             => 'active',
             'paired_at'          => now(),
@@ -245,6 +270,18 @@ class MobilePairController extends Controller
             // Defaults so the phone can ring up a standalone sale (plan Phase 4) without a picker.
             'default_warehouse_id' => $this->defaultWarehouseId($user->company_id),
             'default_client_id'    => $this->defaultClientId($user->company_id),
+            // Payment methods the "Sell here" screen offers (mirrors the web Quick Sale), + whether
+            // the shop allows a payment-proof photo (same methods/rule the web uses: non-cash only).
+            'pay_methods'    => ['cash', 'easypaisa', 'jazzcash', 'bank', 'raast'],
+            'payment_proof'  => $company ? (bool) $company->featureEnabled('payment_proof') : false,
+            // Which scanner MODES this shop shows on the phone (super-admin Feature Control; default ON).
+            'mobile_send_to_bill' => $company ? (bool) $company->featureEnabled('mobile_send_to_bill') : true,
+            'mobile_sell_here'   => $company ? (bool) $company->featureEnabled('mobile_sell_here') : true,
+            'mobile_add_product' => $company ? (bool) $company->featureEnabled('mobile_add_product') : true,
+            'mobile_scan_bill'   => $company ? (bool) $company->featureEnabled('mobile_scan_bill') : true,
+            // Voice assistant on the phone needs BOTH the master feature (backend endpoint) AND the
+            // mobile-visibility toggle ON.
+            'voice_assistant'    => $company ? (bool) ($company->featureEnabled('voice_assistant') && $company->featureEnabled('mobile_voice_assistant')) : false,
         ]);
     }
 

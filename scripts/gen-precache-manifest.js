@@ -49,11 +49,38 @@ function pruneStaleChunks(buildHash) {
   });
 }
 
+// Only the pages a shop needs WHILE OFFLINE (selling, the daily landing + lookups) are precached
+// on install, so the first-load / post-deploy / incognito download stays small. Every OTHER page
+// (reports, HR, admin, settings, purchases, etc.) is cached lazily the first time it's opened
+// online — the SW fetch handler caches every chunk it fetches — so it still works offline after one
+// visit. Shared webpack chunks (numeric ids) + UI-shell chunks are ALWAYS precached because the
+// critical pages depend on them.
+const CRITICAL = new Set([
+  // selling (must work with no internet)
+  "quick_sale", "quick_sale_shortcuts", "pos", "pos_draft",
+  // product + customer lookup during a sale
+  "products", "index_products", "detail_product", "Customers",
+  // view recent sales + collect dues offline
+  "index_sales", "pending_credit",
+  // phone scanner companion
+  "scan_mobile", "mobile_sales",
+  // landing + app shell / UI infra
+  "dashboard", "largeSidebar", "customizer", "vue-perfect-scrollbar",
+  "NotFound", "not_authorize", "offline_pending", "security_pin",
+]);
+
+// A chunk is precached if it's a shared webpack chunk (numeric id, a dependency of many pages) or
+// one of the critical pages above. Non-critical page chunks are left for runtime (on-visit) caching.
+function isPrecacheChunk(file) {
+  const base = file.replace(/\.[0-9a-f]{8,}\.js$/, "");
+  return /^[0-9]+$/.test(base) || CRITICAL.has(base);
+}
+
 function bundleChunks() {
   if (!fs.existsSync(BUNDLE_DIR)) return [];
   return fs
     .readdirSync(BUNDLE_DIR)
-    .filter((f) => f.endsWith(".js"))
+    .filter((f) => f.endsWith(".js") && isPrecacheChunk(f))
     .map((f) => "/js/bundle/" + f)
     .sort();
 }

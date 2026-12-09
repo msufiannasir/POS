@@ -47,7 +47,7 @@ class BillExtractor
         return [
             'claude' => 'claude-opus-4-8',
             'openai' => 'gpt-4o',
-            'gemini' => 'gemini-2.0-flash',
+            'gemini' => 'gemini-3-flash-preview',
         ][$provider] ?? 'claude-opus-4-8';
     }
 
@@ -148,10 +148,17 @@ class BillExtractor
     }
 
     // ---------------------------------------------------------------- Gemini
+    // Google's free tier is flaky: individual flash models go 503 "overloaded", 404 "no longer
+    // available", or simply HANG with no response (e.g. gemini-3.8-flash). So we try the configured
+    // model first, then fall back across known-good flash models, retrying transient failures. A
+    // per-request cap keeps a hanging model from eating the whole budget before we move on.
+    private const GEMINI_FALLBACKS = ['gemini-3-flash-preview', 'gemini-flash-latest', 'gemini-flash-lite-latest'];
+    private const GEMINI_ATTEMPT_TIMEOUT = 30;
+
     private static function callGemini(string $key, string $model, string $base64): string
     {
-        $url = 'https://generativelanguage.googleapis.com/v1beta/models/' . rawurlencode($model) . ':generateContent?key=' . $key;
-        $resp = Http::timeout(self::TIMEOUT)->post($url, [
+        $candidates = array_values(array_unique(array_filter(array_merge([$model], self::GEMINI_FALLBACKS))));
+        $payload = [
             'contents' => [[
                 'parts' => [
                     ['inline_data' => ['mime_type' => 'image/jpeg', 'data' => $base64]],
@@ -159,20 +166,43 @@ class BillExtractor
                 ],
             ]],
             'generationConfig' => ['response_mime_type' => 'application/json'],
-        ]);
+        ];
+        $lastErr = 'The AI service is busy right now. Please try again in a moment.';
 
-        if (!$resp->successful()) {
-            throw new \RuntimeException(data_get($resp->json(), 'error.message', 'The AI service returned an error.'), 502);
+        foreach ($candidates as $i => $m) {
+            $maxAttempts = $i === 0 ? 2 : 1;   // retry the configured model once on a transient blip
+            for ($attempt = 1; $attempt <= $maxAttempts; $attempt++) {
+                try {
+                    $resp = Http::connectTimeout(12)->timeout(self::GEMINI_ATTEMPT_TIMEOUT)->post(
+                        'https://generativelanguage.googleapis.com/v1beta/models/' . rawurlencode($m) . ':generateContent?key=' . $key,
+                        $payload
+                    );
+                } catch (\Throwable $e) {
+                    $lastErr = 'The AI service took too long to respond. Please try again.';
+                    continue;   // timeout / connection error → retry or next model
+                }
+
+                if ($resp->successful()) {
+                    $body = $resp->json();
+                    if (data_get($body, 'promptFeedback.blockReason')) {
+                        throw new \RuntimeException('The AI declined to read this image. Try a clearer photo of the bill.', 422);
+                    }
+                    $text = '';
+                    foreach (data_get($body, 'candidates.0.content.parts', []) as $part) {
+                        $text .= $part['text'] ?? '';
+                    }
+                    return $text;
+                }
+
+                $status = $resp->status();
+                $apiMsg = (string) data_get($resp->json(), 'error.message', '');
+                if (in_array($status, [429, 500, 503], true)) { $lastErr = $apiMsg ?: $lastErr; continue; }  // overloaded → retry / next
+                if ($status === 404) { $lastErr = $apiMsg ?: 'The AI model is unavailable.'; break; }        // bad model → next model
+                // 400 (bad key/request), 403 (no access), etc. — not recoverable by switching models.
+                throw new \RuntimeException($apiMsg ?: 'The AI service returned an error.', 502);
+            }
         }
-        $body = $resp->json();
-        if (data_get($body, 'promptFeedback.blockReason')) {
-            throw new \RuntimeException('The AI declined to read this image. Try a clearer photo of the bill.', 422);
-        }
-        $text = '';
-        foreach (data_get($body, 'candidates.0.content.parts', []) as $part) {
-            $text .= $part['text'] ?? '';
-        }
-        return $text;
+        throw new \RuntimeException($lastErr, 502);
     }
 
     // ---------------------------------------------------------------- shared

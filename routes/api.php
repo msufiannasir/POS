@@ -79,6 +79,7 @@ Route::middleware('auth:api')->group(function () {
 Route::middleware(['auth:api', 'mobile_lan'])->group(function () {
     Route::get('mobile/resolve',   'MobilePosController@resolve');
     Route::post('mobile/checkout', 'MobilePosController@checkout');
+    Route::get('mobile/sale-status/{id}', 'MobilePosController@saleStatus');   // phone polls approval outcome
     // Mobile product capture: add products to the catalogue by scanning on the phone.
     Route::get('mobile/product/refdata', 'MobilePosController@productRefdata');
     Route::get('mobile/product/lookup',  'MobilePosController@lookupProduct');
@@ -92,6 +93,15 @@ Route::middleware(['auth:api', 'mobile_lan'])->group(function () {
     Route::get('scan/pull',     'ScanController@pull');
     Route::post('scan/push',    'ScanController@push');
     Route::get('scan/status',   'ScanController@status');
+    Route::get('scan/pending-count', 'ScanController@pendingCount');   // app-shell "N scanned — open till" badge
+    // Payment-proof photo: phone pushes a photo, the open till pulls + attaches it to its bill.
+    Route::post('mobile/proof', 'MobilePosController@pushProof');            // one simple POST → saved in DB
+    Route::get('scan/proof-pull', 'ScanController@proofPull');
+    // Scan Bill: phone photographs a bill → AI reads it (bill-scan) → phone picks a destination and
+    // pushes the items (bill-push); the matching web page pulls the pending bill (bill-pull).
+    Route::post('mobile/bill-scan', 'MobilePosController@billScan');         // phone → AI extract, returns items
+    Route::post('mobile/bill-push', 'MobilePosController@billPush');         // phone → store items for a target
+    Route::get('bill-pull',         'ScanController@billPull');              // till → pull pending bill for a target
 });
 Route::middleware(['auth:api', 'Is_Active'])->group(function () {
 
@@ -268,6 +278,7 @@ Route::middleware(['auth:api', 'Is_Active'])->group(function () {
     Route::get('get_clients_without_paginate', 'ClientController@Get_Clients_Without_Paginate');
     Route::post('clients/delete/by_selection', 'ClientController@delete_by_selection');
     Route::get('clients_pending_dues', 'ClientController@pending_dues');
+    Route::get('clients_pending_sales/{id}', 'ClientController@pending_sales');
     Route::post('clients_pay_due', 'ClientController@clients_pay_due');
     Route::post('clients_pay_return_due', 'ClientController@pay_sale_return_due');
     Route::get('get_client_store_data/{id}', 'ClientController@get_client_store_data');
@@ -300,6 +311,9 @@ Route::middleware(['auth:api', 'Is_Active'])->group(function () {
     //------------------------------------------------------------------\\
 
     Route::post('pos/create_pos', 'PosController@CreatePOS');
+    // Unified Return & Exchange: return items + sell replacement/additional items + settle the net,
+    // all in one atomic action. Gated by the 'exchange' feature (config/features.php paths).
+    Route::post('pos/exchange', 'ExchangeController@store');
     Route::get('pos/get_products_pos', 'PosController@GetProductsByParametre');
     Route::get('pos/data_create_pos', 'PosController@GetELementPos');
     // Offline mode (Phase 1): idempotent batch sync of offline sales + tenant snapshot
@@ -385,8 +399,22 @@ Route::middleware(['auth:api', 'Is_Active'])->group(function () {
     // Recycle bin — MUST be before the resource route so "deleted" isn't read as an {id}.
     Route::get('products/deleted', 'ProductsController@deleted');
     Route::post('products/{id}/restore', 'ProductsController@restore');
+    // Full product export → .xlsx (all fields + custom attributes). MUST be before the resource
+    // route, else GET products/export is read as products/{product} show with id "export".
+    Route::get('products/export', 'ProductsController@export_products');
     Route::resource('products', 'ProductsController');
     Route::post('products/import/csv', 'ProductsController@import_products');
+    // Bulk Product Import wizard (CSV/Excel, create/update/upsert, variants, stock).
+    Route::post('products/import/upload', 'ProductsController@import_upload');
+    Route::post('products/import/preview', 'ProductsController@import_preview');
+    Route::post('products/import/commit', 'ProductsController@import_commit');
+    Route::post('products/grid/bulk', 'ProductsController@grid_bulk');   // Excel-like grid: array of rows → engine
+    Route::get('products/grid/search', 'ProductsController@grid_search'); // grid: load existing products (search/type)
+    Route::post('products/prices/preview', 'ProductsController@prices_preview');   // bulk price update: file → old-vs-new
+    Route::post('products/prices/apply', 'ProductsController@prices_apply');       // bulk price update: apply matched rows
+    Route::get('product-attributes', 'ProductsController@attr_list');   // custom spec attributes: shop's attribute names
+    Route::post('product-attributes', 'ProductsController@attr_save');  // custom spec attributes: save the name list
+    Route::get('products/import/{id}/errors', 'ProductsController@import_errors_csv');
     Route::get('get_Products_by_warehouse/{id}', 'ProductsController@Products_by_Warehouse');
     Route::get('get_product_detail/{id}', 'ProductsController@Get_Products_Details');
     Route::get('get_products_stock_alerts', 'ProductsController@Products_Alert');
@@ -465,6 +493,7 @@ Route::middleware(['auth:api', 'Is_Active'])->group(function () {
     //------------------------------------------------------------------\\
 
     Route::get('alerts/daily', 'AlertsController@daily');
+    Route::get('alerts/stock-changes-count', 'AlertsController@stockChangesCount'); // bell badge: staff stock edits
 
     //-------------------------------  Cash Register (plane1) ----------\\
     Route::get('cash_register/current', 'CashRegisterController@current');
@@ -503,12 +532,27 @@ Route::middleware(['auth:api', 'Is_Active'])->group(function () {
     // AI Bill Scanner — read a photographed bill/receipt and return structured line
     // items (no DB write). Gated per shop by the 'bill_scanner' feature flag.
     Route::post('bill_scanner/extract', 'BillScannerController@extract');
+    // AI Voice Assistant (Phase 1, read-only) — transcribed voice → structured action → search/read.
+    // Gated per shop by the 'voice_assistant' feature flag.
+    Route::post('ai_assistant/command', 'AiAssistantController@command');
+    // Keep-the-bill record-keeping: link a scanned bill to its saved record, list a record's
+    // bills, and stream a kept bill file (auth + company-scoped = authorized users only).
+    Route::post('bill_scanner/link', 'BillScannerController@link');
+    Route::get('bill_scanner/for/{type}/{id}', 'BillScannerController@forRecord');
+    Route::get('bill_scanner/file/{id}', 'BillScannerController@file');
 
     // Recycle bin — MUST be before the resource route so "deleted" isn't read as an {id}.
     Route::get('sales/deleted', 'SalesController@deleted');
     Route::post('sales/{id}/restore', 'SalesController@restore');
 
     Route::resource('sales', 'SalesController');
+    // Mobile Sale approval (phone "Sell here" → cashier approves). Gated by the mobile_sale_approval
+    // feature (config/features.php paths: 'mobile-sales').
+    Route::get('mobile-sales', 'MobileSaleController@index');
+    Route::get('mobile-sales/pending-count', 'MobileSaleController@pendingCount');
+    Route::put('mobile-sales/{id}', 'MobileSaleController@update');           // cashier edits before approving
+    Route::post('mobile-sales/{id}/approve', 'MobileSaleController@approve');
+    Route::post('mobile-sales/{id}/reject', 'MobileSaleController@reject');
     Route::get('convert_to_sale_data/{id}', 'SalesController@Elemens_Change_To_Sale');
     Route::get('get_payments_by_sale/{id}', 'SalesController@Payments_Sale');
     Route::post('sales_send_email', 'SalesController@Send_Email');
@@ -732,6 +776,10 @@ Route::middleware(['auth:api', 'Is_Active'])->group(function () {
     // the matching view permission.
     Route::middleware(['auth:api', 'Is_Active'])->group(function () {
         Route::get('sale_pdf/{id}', 'SalesController@Sale_PDF');
+        // Preview + store a private copy of the invoice PDF (for the Quick Sale "View invoice" modal),
+        // and discard (delete) that stored copy.
+        Route::get('sale_invoice_view/{id}', 'SalesController@sale_invoice_view');
+        Route::delete('sale_invoice_discard/{id}', 'SalesController@sale_invoice_discard');
         Route::get('quote_pdf/{id}', 'QuotationsController@Quotation_pdf');
         Route::get('purchase_pdf/{id}', 'PurchasesController@Purchase_pdf');
         Route::get('return_sale_pdf/{id}', 'SalesReturnController@Return_pdf');
@@ -801,6 +849,9 @@ Route::middleware(['auth:api', 'super_admin'])->prefix('super-admin')->group(fun
     Route::post('companies/{id}/suspend',    'SuperAdmin\CompanyController@suspend');
     Route::post('companies/{id}/activate',   'SuperAdmin\CompanyController@activate');
     Route::post('companies/{id}/offline',    'SuperAdmin\CompanyController@setOfflineEnabled');
+    // Storage quota (SaaS command center, Phase 1): set per-shop limit + recompute usage snapshot.
+    Route::post('companies/{id}/storage-limit',     'SuperAdmin\CompanyController@setStorageLimit');
+    Route::post('companies/{id}/storage-recompute', 'SuperAdmin\CompanyController@recomputeStorage');
     Route::get('companies/{id}/users',       'SuperAdmin\CompanyController@users');
     // Password resets — super-admin can reset any company user's password, and change their own.
     Route::post('companies/{id}/users/{userId}/reset-password', 'SuperAdmin\CompanyController@resetUserPassword');

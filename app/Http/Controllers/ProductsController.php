@@ -26,6 +26,9 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use \Gumlet\ImageResize;
 use App\Exports\StockExport;
+use App\Imports\ProductsSheetImport;
+use App\Models\ProductImport;
+use App\Services\ProductImportService;
 use Illuminate\Support\Facades\File;
 
 class ProductsController extends BaseController
@@ -184,6 +187,48 @@ class ProductsController extends BaseController
         ]);
     }
 
+    /** Cost-from-price shops use the sale price as the cost when none is entered. Matched by NAME
+     *  (ids differ between local & live), so resolve the company's name and compare. */
+    private function costFromPriceEnabled($companyId): bool
+    {
+        if (!$companyId) return false;
+        $names = array_map(fn($n) => strtolower(trim((string) $n)), (array) config('pricing.cost_from_price_companies', []));
+        if (!$names) return false;
+        $name = \App\Models\Company::withoutGlobalScopes()->where('id', $companyId)->value('name');
+        return $name !== null && in_array(strtolower(trim($name)), $names, true);
+    }
+
+    /**
+     * Audit a stock-quantity change so the owner/admin can see who changed what (set_stock / add_stock).
+     * Writes a 'stock.change' activity (user auto-stamped) → surfaced on the Alerts page + the bell.
+     */
+    private function logStockChange($product, $warehouseId, $oldQty, $newQty, string $mode): void
+    {
+        try {
+            $wh  = \App\Models\Warehouse::where('id', $warehouseId)->value('name');
+            $fmt = fn($n) => rtrim(rtrim(number_format((float) $n, 2, '.', ''), '0'), '.');
+            \App\Models\ActivityLog::record(
+                'stock.change',
+                $product->name . ' stock ' . $fmt($oldQty) . ' → ' . $fmt($newQty) . ($wh ? ' (' . $wh . ')' : ''),
+                'product', $product->id, false,
+                ['old' => (float) $oldQty, 'new' => (float) $newQty, 'delta' => (float) $newQty - (float) $oldQty, 'warehouse_id' => $warehouseId, 'mode' => $mode]
+            );
+        } catch (\Throwable $e) { /* auditing must never break the stock change */ }
+    }
+
+    /** Clamp a discount: never negative, percent capped at 100, flat amount capped at the base price/cost. */
+    private function clampDiscount($val, string $type, $base): float
+    {
+        $v = (float) $val;
+        if ($v < 0) $v = 0.0;
+        if ($type === 'amount') {
+            if ($v > (float) $base) $v = (float) $base;
+        } elseif ($v > 100) {
+            $v = 100.0;
+        }
+        return $v;
+    }
+
     //-------------- Store new  Product  ---------------\\
 
     public function store(Request $request)
@@ -207,6 +252,29 @@ class ProductsController extends BaseController
                 return response()->json([
                     'success' => false,
                     'message' => 'Select a site first (Select Site in the top bar) — a product must belong to a company.',
+                ], 422);
+            }
+
+            // STRONG duplicate guard — stop the SAME product being added twice to this shop. A match is
+            // either the exact code (barcode / SKU), or the same NAME (case-insensitive, trimmed, spaces
+            // collapsed) in this company. Checked up front so the user gets a clear "already exists"
+            // message (and the existing product's code) instead of creating a near-duplicate. Scoped
+            // explicitly to the write company (withoutGlobalScopes) so it's correct for super-admins too.
+            $incomingName = preg_replace('/\s+/u', ' ', trim((string) $request->input('name')));
+            $incomingCode = trim((string) $request->input('code'));
+            $dupBase = Product::withoutGlobalScopes()->where('company_id', $writeCompanyId)->whereNull('deleted_at');
+            $dup = null;
+            if ($incomingCode !== '') {
+                $dup = (clone $dupBase)->where('code', $incomingCode)->first();
+            }
+            if (!$dup && $incomingName !== '') {
+                $dup = (clone $dupBase)->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower($incomingName)])->first();
+            }
+            if ($dup) {
+                return response()->json([
+                    'success'   => false,
+                    'message'   => 'This product already exists in your shop: "' . $dup->name . '" (code ' . $dup->code . '). Edit that product instead of adding it again.',
+                    'duplicate' => ['id' => $dup->id, 'name' => $dup->name, 'code' => $dup->code],
                 ], 422);
             }
 
@@ -381,6 +449,16 @@ class ProductsController extends BaseController
                 $Product->category_id  = $request['category_id'];
                 $Product->brand_id     = $request['brand_id'];
                 $Product->note         = $request['note'];
+                $Product->salt         = ($request['salt'] ?? '') !== '' ? $request['salt'] : null;  // generic / formula (pharmacy)
+                // Per-product default discount (auto-applied as the line discount in Quick Sale / POS).
+                $Product->default_discount      = (float) ($request['default_discount'] ?? 0) ?: 0;
+                $Product->default_discount_type = in_array($request['default_discount_type'] ?? '', ['percent', 'amount'], true) ? $request['default_discount_type'] : 'percent';
+                // Cost discount (drives the read-only "Final Cost" display).
+                $Product->cost_discount         = (float) ($request['cost_discount'] ?? 0) ?: 0;
+                $Product->cost_discount_type    = in_array($request['cost_discount_type'] ?? '', ['percent', 'amount'], true) ? $request['cost_discount_type'] : 'percent';
+                // Clamp: never negative; percent ≤ 100; flat amount ≤ the price/cost.
+                $Product->default_discount = $this->clampDiscount($Product->default_discount, $Product->default_discount_type, (float) ($request['price'] ?? 0));
+                $Product->cost_discount    = $this->clampDiscount($Product->cost_discount, $Product->cost_discount_type, (float) ($request['cost'] ?? 0));
                 $Product->TaxNet       = $request['TaxNet'] ? $request['TaxNet'] : 0;
                 $Product->tax_method   = $request['tax_method'];
 
@@ -391,6 +469,10 @@ class ProductsController extends BaseController
                     $Product->wholesale_price = $request['wholesale_price'] !== null && $request['wholesale_price'] !== '' ? $request['wholesale_price'] : null;
                     $Product->wholesale_qty = $request['wholesale_qty'] !== null && $request['wholesale_qty'] !== '' ? $request['wholesale_qty'] : null;
                     $Product->cost  = $request['cost'];
+                    // Elite: no purchase cost entered → use the sale price as the cost.
+                    if ($this->costFromPriceEnabled($writeCompanyId) && (float) $Product->cost <= 0 && (float) $Product->price > 0) {
+                        $Product->cost = $Product->price;
+                    }
 
                     $Product->unit_id = $request['unit_id'];
                     $Product->unit_sale_id = $request['unit_sale_id'] ? $request['unit_sale_id'] : $request['unit_id'];
@@ -452,6 +534,8 @@ class ProductsController extends BaseController
               
 
                 $Product->image = $filename;
+                // Custom spec attributes (shop-defined fields, e.g. Warranty / Material).
+                $Product->attributes = $this->parseAttributesInput($request->input('attributes'));
                 $Product->save();
 
 
@@ -618,6 +702,11 @@ class ProductsController extends BaseController
         // Product must belong to the current tenant (global scope) — 404 otherwise.
         $product = Product::findOrFail($request->product_id);
 
+        // Snapshot the quantity BEFORE the top-up so we can audit old → new.
+        $oldQty = (float) (product_warehouse::where('product_id', $product->id)
+            ->where('warehouse_id', $request->warehouse_id)
+            ->where('product_variant_id', $variantId)->value('qte') ?? 0);
+
         \DB::transaction(function () use ($request, $variantId, $product) {
             $pw = product_warehouse::where('product_id', $product->id)
                 ->where('warehouse_id', $request->warehouse_id)
@@ -654,6 +743,8 @@ class ProductsController extends BaseController
         // desktop add (carries client_uuid) — that stock is the shop's own.
         if (empty($request->client_uuid)) {
             \App\Support\StockSync::recordDelta($product->company_id, $product->id, $request->warehouse_id, $variantId, (float) $request->quantity, 'add_stock');
+            // Audit who topped up the stock (skip replayed desktop ops).
+            $this->logStockChange($product, $request->warehouse_id, $oldQty, $oldQty + (float) $request->quantity, 'add');
         }
 
         return response()->json(['success' => true, 'message' => 'Stock added.']);
@@ -777,6 +868,8 @@ class ProductsController extends BaseController
         // delta. Skipped for a replayed desktop set (carries client_uuid).
         if (empty($request->client_uuid)) {
             \App\Support\StockSync::recordDelta($product->company_id, $product->id, $request->warehouse_id, $variantId, $delta, 'set_stock');
+            // Audit who set the stock (old = target − delta). Skip replayed desktop ops.
+            $this->logStockChange($product, $request->warehouse_id, $target - $delta, $target, 'set');
         }
 
         return response()->json(['success' => true, 'message' => 'Stock updated.']);
@@ -978,6 +1071,10 @@ class ProductsController extends BaseController
                     $Product->wholesale_price = $request['wholesale_price'] !== null && $request['wholesale_price'] !== '' ? $request['wholesale_price'] : null;
                     $Product->wholesale_qty = $request['wholesale_qty'] !== null && $request['wholesale_qty'] !== '' ? $request['wholesale_qty'] : null;
                     $Product->cost  = $request['cost'];
+                    // Elite: no purchase cost entered → use the sale price as the cost.
+                    if ($this->costFromPriceEnabled($Product->company_id) && (float) $Product->cost <= 0 && (float) $Product->price > 0) {
+                        $Product->cost = $Product->price;
+                    }
 
                     $Product->unit_id = $request['unit_id'];
                     $Product->unit_sale_id = $request['unit_sale_id'] ? $request['unit_sale_id'] : $request['unit_id'];
@@ -1231,6 +1328,27 @@ class ProductsController extends BaseController
                 }
 
                 $Product->image = $filename;
+                // Custom spec attributes (shop-defined fields, e.g. Warranty / Material).
+                if ($request->has('attributes')) {
+                    $Product->attributes = $this->parseAttributesInput($request->input('attributes'));
+                }
+                // Generic salt / formula (pharmacy search).
+                if ($request->has('salt')) {
+                    $Product->salt = ($request['salt'] ?? '') !== '' ? $request['salt'] : null;
+                }
+                // Per-product default discount.
+                if ($request->has('default_discount')) {
+                    $Product->default_discount = (float) ($request['default_discount'] ?? 0) ?: 0;
+                    $Product->default_discount_type = in_array($request['default_discount_type'] ?? '', ['percent', 'amount'], true) ? $request['default_discount_type'] : 'percent';
+                }
+                // Cost discount.
+                if ($request->has('cost_discount')) {
+                    $Product->cost_discount = (float) ($request['cost_discount'] ?? 0) ?: 0;
+                    $Product->cost_discount_type = in_array($request['cost_discount_type'] ?? '', ['percent', 'amount'], true) ? $request['cost_discount_type'] : 'percent';
+                }
+                // Clamp: never negative; percent ≤ 100; flat amount ≤ the price/cost.
+                $Product->default_discount = $this->clampDiscount($Product->default_discount, $Product->default_discount_type, (float) $Product->price);
+                $Product->cost_discount    = $this->clampDiscount($Product->cost_discount, $Product->cost_discount_type, (float) $Product->cost);
                 $Product->save();
 
             }, 10);
@@ -1358,7 +1476,10 @@ class ProductsController extends BaseController
                 // Option A: keep the image on soft-delete so restore keeps the picture (see destroy()).
                 $Product->deleted_at = Carbon::now();
                 $Product->save();
-                
+
+                // AUDIT: log each bulk-deleted product (this path was previously unlogged).
+                \App\Models\ActivityLog::record('product.delete', 'Deleted product ' . ($Product->name ?? ('#' . $product_id)), 'product', $product_id, true, ['code' => $Product->code ?? null, 'name' => $Product->name ?? null, 'bulk' => true]);
+
                 product_warehouse::where('product_id', $product_id)->update([
                     'deleted_at' => Carbon::now(),
                 ]);
@@ -1398,6 +1519,13 @@ class ProductsController extends BaseController
         $item['Type_barcode'] = $Product->Type_barcode;
         $item['name'] = $Product->name;
         $item['note'] = $Product->note;
+        $item['salt'] = $Product->salt ?: '';
+        $item['default_discount'] = (float) ($Product->default_discount ?: 0);
+        $item['default_discount_type'] = $Product->default_discount_type ?: 'percent';
+        $item['cost_discount'] = (float) ($Product->cost_discount ?: 0);
+        $item['cost_discount_type'] = $Product->cost_discount_type ?: 'percent';
+        // Custom spec attributes (shop-defined fields) → shown on the detail page + prefill edit form.
+        $item['attributes'] = is_array($Product->attributes) ? $Product->attributes : (object) [];
         $item['category'] = $Product['category']->name;
         $item['brand'] = $Product['brand'] ? $Product['brand']->name : 'N/D';
         $item['price'] = $Product->price;
@@ -1798,6 +1926,9 @@ class ProductsController extends BaseController
         $item['Unit_price'] = $price;
         $item['fix_price'] = $product_price;
         $item['is_wholesale'] = ($wholesale && $Product_data['wholesale_price'] > 0) ? 1 : 0;
+        // Per-product default discount → the POS pre-fills the line discount with it.
+        $item['default_discount'] = (float) ($Product_data['default_discount'] ?: 0);
+        $item['default_discount_type'] = $Product_data['default_discount_type'] ?: 'percent';
 
         // Quantity-based wholesale: return BOTH the retail and wholesale per-sale-unit prices
         // (same unit conversion, pre-tax) plus the min qty, so the POS can switch a line to the
@@ -2070,6 +2201,13 @@ class ProductsController extends BaseController
         $item['stock_alert'] = $Product->stock_alert;
         $item['TaxNet'] = $Product->TaxNet;
         $item['note'] = $Product->note ? $Product->note : '';
+        $item['salt'] = $Product->salt ?: '';
+        $item['default_discount'] = (float) ($Product->default_discount ?: 0);
+        $item['default_discount_type'] = $Product->default_discount_type ?: 'percent';
+        $item['cost_discount'] = (float) ($Product->cost_discount ?: 0);
+        $item['cost_discount_type'] = $Product->cost_discount_type ?: 'percent';
+        // Custom spec attributes (shop-defined fields) → prefill the edit form.
+        $item['attributes'] = is_array($Product->attributes) ? $Product->attributes : (object) [];
 
         $firstimage = explode(',', $Product->image);
         $item['image'] = $firstimage[0];
@@ -2115,6 +2253,17 @@ class ProductsController extends BaseController
             ->where('base_unit', null)
             ->get();
 
+        // Warehouses + this product's current per-warehouse stock, so the Edit form can show + change
+        // the stock the same way the Create form sets opening stock (non-variant products only).
+        $warehouses = Warehouse::where('deleted_at', null)->get(['id', 'name']);
+        $warehouse_stock = [];
+        if ($Product->type != 'is_variant') {
+            $warehouse_stock = product_warehouse::where('product_id', $Product->id)
+                ->whereNull('product_variant_id')
+                ->whereNull('deleted_at')
+                ->pluck('qte', 'warehouse_id');
+        }
+
         return response()->json([
             'product' => $data,
             'categories' => $categories,
@@ -2122,6 +2271,8 @@ class ProductsController extends BaseController
             'units' => $units,
             'units_sub' => $product_units,
             'materiels' => $materiels,
+            'warehouses' => $warehouses,
+            'warehouse_stock' => $warehouse_stock,
         ]);
 
     }
@@ -2292,6 +2443,10 @@ class ProductsController extends BaseController
                         $unit = Unit::where(['ShortName' => $value['unit']])
                             ->orWhere(['name' => $value['unit']])
                             ->where('deleted_at', null)->first();
+                        // Guard: an unknown unit used to fatal-crash on ->id (null).
+                        if (!$unit) {
+                            throw new \Exception("Unit '" . $value['unit'] . "' not found for product '" . $value['name'] . "'. Create the unit first.");
+                        }
                         $unit_id = $unit->id;
 
                         if ($value['brand'] != 'N/A' && $value['brand'] != '') {
@@ -2340,13 +2495,10 @@ class ProductsController extends BaseController
                 // Return success response
                 return response()->json(['status' => true]);
 
-            } catch (QueryException $e) {
-                // Transaction failed, handle the exception
-                $errorCode = $e->getCode();
+            } catch (\Throwable $e) {
+                // Transaction failed (DB error OR the unknown-unit guard above).
                 $errorMessage = $e->getMessage();
-                
-                // Additional error handling or logging can be performed here
-                
+
                 return response()->json(['status' => false, 'error' => $errorMessage]);
             }
             
@@ -2355,6 +2507,627 @@ class ProductsController extends BaseController
 
     
 
+    }
+
+    //================= BULK PRODUCT IMPORT (wizard) =================\\
+    // Multi-step importer alongside the legacy import_products() above:
+    //   upload  -> detect headers + suggest a column mapping
+    //   preview -> dry-run validate + classify every row (create/update/skip/error)
+    //   commit  -> transactionally create/update, write an audit row + error report
+    // Supports CSV + Excel (maatwebsite/excel), create/update/upsert, variants,
+    // stock-add to one selected warehouse, and formula-injection-safe error export.
+
+    const IMPORT_MAX_BYTES = 10485760; // 10 MB
+    const IMPORT_MAX_ROWS  = 20000;
+
+    /** Validate the upload + read the first sheet into row arrays (header kept). */
+    private function import_read_sheet(Request $request)
+    {
+        $file = $request->file('file');
+        if (!$file) {
+            return [null, response()->json(['status' => false, 'msg' => 'No file uploaded'], 422)];
+        }
+        $ext = strtolower($file->getClientOriginalExtension());
+        if (!in_array($ext, ['csv', 'xlsx', 'xls'], true)) {
+            return [null, response()->json(['status' => false, 'msg' => 'File must be CSV, XLSX or XLS'], 422)];
+        }
+        if ($file->getSize() > self::IMPORT_MAX_BYTES) {
+            return [null, response()->json(['status' => false, 'msg' => 'File is larger than 10 MB'], 422)];
+        }
+
+        // Formulas are NOT calculated (ProductsSheetImport implements no concern) so
+        // "=cmd..." cells stay literal text — no evaluation on read.
+        $sheets = \Excel::toArray(new ProductsSheetImport, $file);
+        $rows   = $sheets[0] ?? [];
+        if (count($rows) > self::IMPORT_MAX_ROWS + 1) {
+            return [null, response()->json(['status' => false, 'msg' => 'File has more than ' . self::IMPORT_MAX_ROWS . ' rows'], 422)];
+        }
+        return [$rows, null];
+    }
+
+    /** Step 1 — detect headers + a suggested mapping + a few sample rows. */
+    public function import_upload(Request $request)
+    {
+        $this->authorizeForUser($request->user('api'), 'create', Product::class);
+        // Bind the tenant so the shop's custom-attribute names resolve (no-op for tenant users).
+        \App\Support\Tenant::ensureBoundFromWarehouse($request->input('warehouse_id'));
+
+        [$rows, $error] = $this->import_read_sheet($request);
+        if ($error) {
+            return $error;
+        }
+        if (empty($rows)) {
+            return response()->json(['status' => false, 'msg' => 'The file is empty'], 422);
+        }
+
+        $headers = array_map(fn($h) => (string) $h, $rows[0]);
+        $sample  = array_slice($rows, 1, 5);
+
+        // Suggested mapping = the engine's field synonyms + any header that matches a custom
+        // attribute name (mapped as "attr:<Name>"), so round-tripped exports auto-map their attrs.
+        $suggested  = ProductImportService::suggestMapping($headers);
+        $attrNames  = \App\Models\ProductAttributeDef::orderBy('position')->orderBy('id')->pluck('name')->toArray();
+        $usedCols   = array_values($suggested);
+        foreach ($attrNames as $name) {
+            $norm = preg_replace('/[^a-z0-9]/', '', mb_strtolower($name));
+            foreach ($headers as $i => $h) {
+                $nh = preg_replace('/[^a-z0-9]/', '', mb_strtolower((string) $h));
+                if ($nh !== '' && $nh === $norm && !in_array($i, $usedCols, true)) {
+                    $suggested['attr:' . $name] = (int) $i;
+                    $usedCols[] = $i;
+                    break;
+                }
+            }
+        }
+
+        return response()->json([
+            'status'     => true,
+            'headers'    => $headers,
+            'sample'     => $sample,
+            'row_count'  => max(0, count($rows) - 1),
+            'fields'     => ProductImportService::targetFields(),
+            'attributes' => $attrNames,
+            'suggested'  => $suggested,
+        ]);
+    }
+
+    /**
+     * Export products to .xlsx for the Product Sheet View — every field + each custom attribute as
+     * its own column, matching the import template so an exported sheet re-imports cleanly. Respects
+     * the grid's current filters (search / category / warehouse) and company isolation. `template=1`
+     * returns just the headings + one example row (the downloadable sample).
+     */
+    public function export_products(Request $request)
+    {
+        $this->authorizeForUser($request->user('api'), 'view', Product::class);
+        \App\Support\Tenant::ensureBoundFromWarehouse($request->input('warehouse_id'));
+
+        $template = filter_var($request->input('template', false), FILTER_VALIDATE_BOOLEAN);
+        $opts = [
+            'q'            => trim((string) $request->input('q', '')),
+            'category_id'  => $request->input('category_id') ?: null,
+            'warehouse_id' => $request->input('warehouse_id') ?: null,
+            'ids'          => array_values(array_filter((array) $request->input('ids', []))),
+            'template'     => $template,
+        ];
+        ini_set('max_execution_time', 600);
+        $name = $template ? 'products_template.xlsx' : 'products.xlsx';
+
+        // Build to a temp file first, then stream it with a plain file download. Excel::download()
+        // was returning an EMPTY body (text/html, 0 bytes) through the full HTTP stack on this server,
+        // which made the downloaded .xlsx unreadable. store() writes valid bytes and response()->download()
+        // is the same reliable path the import error-report CSV uses.
+        $rel  = 'exports/products_' . (\App\Support\Tenant::id() ?: 'x') . '_' . uniqid() . '.xlsx';
+        \Excel::store(new \App\Exports\ProductsExport($opts), $rel, 'local');
+        $full = storage_path('app/' . $rel);
+
+        return response()->download($full, $name, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ])->deleteFileAfterSend(true);
+    }
+
+    /** Build the run options + tenant binding shared by preview & commit. */
+    private function import_options(Request $request): array
+    {
+        // Bind the tenant from the chosen warehouse so super-admin writes are stamped
+        // with the right company_id (and queries are scoped). No-op for tenant users.
+        \App\Support\Tenant::ensureBoundFromWarehouse($request->input('warehouse_id'));
+
+        return [
+            'mode'                   => $request->input('mode', 'upsert'),
+            'match_key'              => $request->input('match_key', 'code'),
+            'stock_mode'             => $request->input('stock_mode', 'add'),
+            'warehouse_id'           => $request->input('warehouse_id'),
+            'create_missing_masters' => filter_var($request->input('create_missing_masters', true), FILTER_VALIDATE_BOOLEAN),
+            // Default opening quantity for rows with a blank quantity (editable in the wizard,
+            // defaults to 10000; blank/non-numeric disables it).
+            'default_stock'          => $request->input('default_stock', 10000),
+            'company_id'             => \App\Support\Tenant::id(),
+            // Custom spec attribute names the mapping may target ("attr:<Name>" columns).
+            'attribute_names'        => \App\Models\ProductAttributeDef::orderBy('position')->orderBy('id')->pluck('name')->toArray(),
+        ];
+    }
+
+    private function import_mapping(Request $request): array
+    {
+        $raw = $request->input('mapping');
+        $map = is_array($raw) ? $raw : (json_decode((string) $raw, true) ?: []);
+        $out = [];
+        foreach ($map as $field => $index) {
+            if ($index !== '' && $index !== null) {
+                $out[$field] = (int) $index;
+            }
+        }
+        return $out;
+    }
+
+    /** Step 2 — dry-run: validate + classify every row, write nothing. */
+    public function import_preview(Request $request)
+    {
+        $this->authorizeForUser($request->user('api'), 'create', Product::class);
+        [$rows, $error] = $this->import_read_sheet($request);
+        if ($error) {
+            return $error;
+        }
+
+        $opts    = $this->import_options($request);
+        $mapping = $this->import_mapping($request);
+        $data    = array_slice($rows, 1); // drop header row
+
+        $service = new ProductImportService($opts);
+        $result  = $service->run($data, $mapping, true);
+
+        return response()->json(['status' => true] + $result);
+    }
+
+    /** Step 3 — commit: create/update inside per-row transactions + audit + error CSV. */
+    public function import_commit(Request $request)
+    {
+        $this->authorizeForUser($request->user('api'), 'create', Product::class);
+        $mode = $request->input('mode', 'upsert');
+        if (in_array($mode, ['update', 'upsert'], true)) {
+            $this->authorizeForUser($request->user('api'), 'update', Product::class);
+        }
+
+        [$rows, $error] = $this->import_read_sheet($request);
+        if ($error) {
+            return $error;
+        }
+
+        ini_set('max_execution_time', 600);
+        $opts    = $this->import_options($request);
+        $mapping = $this->import_mapping($request);
+        $data    = array_slice($rows, 1);
+
+        $service = new ProductImportService($opts);
+        $result  = $service->run($data, $mapping, false);
+
+        // Write the audit row.
+        $audit = new ProductImport;
+        $audit->user_id           = optional($request->user('api'))->id;
+        $audit->warehouse_id      = $opts['warehouse_id'];
+        $audit->original_filename = $request->file('file')->getClientOriginalName();
+        $audit->mime              = $request->file('file')->getClientMimeType();
+        $audit->row_count         = $result['summary']['total'];
+        $audit->mode              = $opts['mode'];
+        $audit->match_key         = $opts['match_key'];
+        $audit->stock_mode        = $opts['stock_mode'];
+        $audit->created_count     = $result['summary']['create'];
+        $audit->updated_count     = $result['summary']['update'];
+        $audit->skipped_count     = $result['summary']['skip'];
+        $audit->error_count       = $result['summary']['error'];
+        $audit->status            = 'completed';
+        $audit->mapping           = $mapping;
+        $audit->save();
+
+        // Formula-injection-safe error report (only if there were problem rows).
+        $problems = array_values(array_filter($result['rows'], fn($r) => in_array($r['status'], ['error', 'skip'], true)));
+        if (!empty($problems)) {
+            $audit->error_report_path = $this->import_write_error_csv($audit->id, $problems);
+            $audit->save();
+        }
+
+        return response()->json([
+            'status'       => true,
+            'summary'      => $result['summary'],
+            'rows'         => $result['rows'],
+            'import_id'    => $audit->id,
+            'error_report' => $audit->error_report_path ? url('products/import/' . $audit->id . '/errors') : null,
+        ]);
+    }
+
+    /**
+     * GRID bulk create/update — the Excel-like product grid posts an array of ROW OBJECTS
+     * (field => value) instead of a file. We turn them into the same positional rows + fixed mapping
+     * the file import uses and run them through the shared ProductImportService, so the create/update/
+     * validation/variant/stock logic is identical (one engine, no divergence).
+     *   dry_run=true  -> the inline "Check" (validate + classify, no writes)
+     *   dry_run=false -> Save (per-row transactions, company-scoped)
+     */
+    public function grid_bulk(Request $request)
+    {
+        $this->authorizeForUser($request->user('api'), 'create', Product::class);
+        $mode = $request->input('options.mode', 'create');
+        if (in_array($mode, ['update', 'upsert'], true)) {
+            $this->authorizeForUser($request->user('api'), 'update', Product::class);
+        }
+
+        $rowsIn = (array) $request->input('rows', []);
+        if (empty($rowsIn)) {
+            return response()->json(['status' => false, 'message' => 'No rows to process.'], 422);
+        }
+        if (count($rowsIn) > 500) {
+            return response()->json(['status' => false, 'message' => 'Too many rows at once — save up to 500 at a time.'], 422);
+        }
+
+        // Bind the tenant from the chosen warehouse so writes are stamped with the right company_id
+        // (and queries scoped). No-op for normal tenant users.
+        \App\Support\Tenant::ensureBoundFromWarehouse($request->input('options.warehouse_id'));
+
+        // Canonical field order → positional rows + a fixed [field => index] mapping (same fields the
+        // file import understands). 'variants' arrives pre-serialised as "name:cost:price:code:qty|...".
+        $fields  = \App\Services\ProductImportService::targetFields();
+        $mapping = [];
+        foreach ($fields as $i => $f) {
+            $mapping[$f] = $i;
+        }
+
+        $data = [];
+        $usedCodes = [];   // avoid generating the same auto-code twice within one batch
+        foreach ($rowsIn as $idx => $r) {
+            $r = (array) $r;
+            // The engine REQUIRES a code; the grid lets a row leave it blank ("auto"), so generate a
+            // unique one here (time+random, unique against this company's products and this batch).
+            if (trim((string) ($r['code'] ?? '')) === '') {
+                do {
+                    $gen = substr((string) (time() . mt_rand(1000, 9999)), -9);
+                } while (isset($usedCodes[$gen]) || Product::where('code', $gen)->exists());
+                $r['code'] = $gen;
+                // Write the generated code back so saveRowAttributes() can match this new product.
+                $rowsIn[$idx] = array_merge((array) $rowsIn[$idx], ['code' => $gen]);
+            }
+            $usedCodes[(string) $r['code']] = true;
+
+            $row = [];
+            foreach ($fields as $f) {
+                $v = $r[$f] ?? '';
+                $row[] = is_array($v) ? '' : (string) $v;
+            }
+            $data[] = $row;
+        }
+
+        $opts = [
+            'mode'                   => $mode,
+            'match_key'              => 'code',
+            'stock_mode'             => $request->input('options.stock_mode', 'set'),
+            'warehouse_id'           => $request->input('options.warehouse_id'),
+            'create_missing_masters' => filter_var($request->input('options.create_missing_masters', true), FILTER_VALIDATE_BOOLEAN),
+            'default_stock'          => $request->input('options.default_stock', 10000),
+            'company_id'             => \App\Support\Tenant::id(),
+        ];
+
+        $dryRun = filter_var($request->input('dry_run', false), FILTER_VALIDATE_BOOLEAN);
+        if (!$dryRun) {
+            ini_set('max_execution_time', 600);
+        }
+
+        $service = new ProductImportService($opts);
+        $result  = $service->run($data, $mapping, $dryRun);
+
+        // Custom spec attributes aren't part of the import engine — persist them here by matching each
+        // row's code to its product (within the bound company) and saving the { name: value } JSON.
+        if (!$dryRun) {
+            $this->saveRowAttributes($rowsIn);
+        }
+
+        return response()->json(['status' => true] + $result);
+    }
+
+    /** Normalise a custom-attributes input (JSON string or array) → clean { name: value } or null. */
+    private function parseAttributesInput($raw)
+    {
+        if (is_string($raw)) {
+            $raw = json_decode($raw, true);
+        }
+        if (!is_array($raw)) return null;
+        $clean = [];
+        foreach ($raw as $k => $v) {
+            $k = trim((string) $k);
+            $v = is_array($v) ? '' : trim((string) $v);
+            if ($k !== '' && $v !== '') $clean[$k] = $v;
+        }
+        return $clean ?: null;
+    }
+
+    /** Save per-product custom attributes for grid rows that carry an `attributes` object. */
+    private function saveRowAttributes(array $rowsIn): void
+    {
+        $byCode = [];
+        foreach ($rowsIn as $r) {
+            $r = (array) $r;
+            $code = trim((string) ($r['code'] ?? ''));
+            if ($code === '' || !isset($r['attributes'])) continue;
+            $attrs = (array) $r['attributes'];
+            // Keep only non-empty, string values.
+            $clean = [];
+            foreach ($attrs as $k => $v) {
+                $k = trim((string) $k);
+                $v = is_array($v) ? '' : trim((string) $v);
+                if ($k !== '' && $v !== '') $clean[$k] = $v;
+            }
+            $byCode[$code] = $clean;
+        }
+        if (empty($byCode)) return;
+
+        $products = Product::whereIn('code', array_keys($byCode))->get(['id', 'code']);
+        foreach ($products as $p) {
+            if (!array_key_exists($p->code, $byCode)) continue;
+            $p->attributes = $byCode[$p->code] ?: null;
+            $p->save();
+        }
+    }
+
+    /** GET products/attributes — the shop's ordered list of custom-attribute names. */
+    public function attr_list(Request $request)
+    {
+        $this->authorizeForUser($request->user('api'), 'view', Product::class);
+        \App\Support\Tenant::ensureBoundFromWarehouse($request->input('warehouse_id'));
+        $defs = \App\Models\ProductAttributeDef::orderBy('position')->orderBy('id')->get(['id', 'name']);
+        return response()->json(['status' => true, 'attributes' => $defs->pluck('name')->values()]);
+    }
+
+    /** POST products/attributes — replace the shop's custom-attribute name list (ordered). */
+    public function attr_save(Request $request)
+    {
+        $this->authorizeForUser($request->user('api'), 'create', Product::class);
+        \App\Support\Tenant::ensureBoundFromWarehouse($request->input('warehouse_id'));
+
+        $names = (array) $request->input('names', []);
+        // Normalise: trim, drop blanks, de-dup (case-insensitive), cap length + count.
+        $seen = [];
+        $clean = [];
+        foreach ($names as $n) {
+            $n = trim((string) $n);
+            if ($n === '') continue;
+            $n = mb_substr($n, 0, 60);
+            $key = mb_strtolower($n);
+            if (isset($seen[$key])) continue;
+            $seen[$key] = true;
+            $clean[] = $n;
+            if (count($clean) >= 30) break;
+        }
+
+        $cid = \App\Support\Tenant::id();
+        \App\Models\ProductAttributeDef::where('company_id', $cid)->delete();
+        foreach ($clean as $i => $n) {
+            \App\Models\ProductAttributeDef::create(['company_id' => $cid, 'name' => $n, 'position' => $i]);
+        }
+        return response()->json(['status' => true, 'attributes' => $clean]);
+    }
+
+    /**
+     * GRID SEARCH — load existing products INTO the grid (as editable rows) so the grid is a live
+     * catalog editor. Loads on search/type (fast for big catalogs) + the first 100 on open. Only
+     * SIMPLE (non-variant) products — variant products stay on the normal edit form. Stock is the
+     * quantity in the selected warehouse so it round-trips safely on save.
+     */
+    public function grid_search(Request $request)
+    {
+        $this->authorizeForUser($request->user('api'), 'view', Product::class);
+        \App\Support\Tenant::ensureBoundFromWarehouse($request->input('warehouse_id'));
+
+        $q    = trim((string) $request->input('q', ''));
+        $whId = $request->input('warehouse_id');
+
+        $query = Product::whereNull('deleted_at')->where('is_variant', 0);
+        if ($q !== '') {
+            $query->where(function ($w) use ($q) {
+                $w->where('name', 'like', '%' . $q . '%')->orWhere('code', 'like', '%' . $q . '%');
+            });
+        }
+        $products = $query->orderByDesc('id')->limit(100)->get(['id', 'name', 'code', 'cost', 'price', 'category_id', 'brand_id', 'unit_id', 'attributes', 'default_discount', 'default_discount_type', 'cost_discount', 'cost_discount_type']);
+
+        $catNames   = Category::whereNull('deleted_at')->pluck('name', 'id');
+        $brandNames = Brand::whereNull('deleted_at')->pluck('name', 'id');
+        $unitNames  = Unit::whereNull('deleted_at')->pluck('ShortName', 'id');
+        $stock = collect();
+        if ($whId && $products->count()) {
+            $stock = product_warehouse::where('warehouse_id', $whId)
+                ->whereIn('product_id', $products->pluck('id'))
+                ->whereNull('product_variant_id')->pluck('qte', 'product_id');
+        }
+
+        $rows = $products->map(function ($p) use ($catNames, $brandNames, $unitNames, $stock) {
+            return [
+                'id'         => $p->id,
+                'name'       => $p->name,
+                'code'       => $p->code,
+                'cost'       => $p->cost,
+                'price'      => $p->price,
+                'category'   => $catNames[$p->category_id] ?? '',
+                'brand'      => $p->brand_id ? ($brandNames[$p->brand_id] ?? '') : '',
+                'unit'       => $p->unit_id ? ($unitNames[$p->unit_id] ?? '') : '',
+                'stock'      => isset($stock[$p->id]) ? (float) $stock[$p->id] : 0,
+                'attributes' => is_array($p->attributes) ? $p->attributes : (object) [],
+                'default_discount'      => (float) ($p->default_discount ?: 0),
+                'default_discount_type' => $p->default_discount_type ?: 'percent',
+                'cost_discount'         => (float) ($p->cost_discount ?: 0),
+                'cost_discount_type'    => $p->cost_discount_type ?: 'percent',
+            ];
+        });
+
+        // The shop's custom-attribute names → the grid builds one extra column per name.
+        $attrDefs = \App\Models\ProductAttributeDef::orderBy('position')->orderBy('id')->pluck('name')->values();
+
+        return response()->json(['status' => true, 'rows' => $rows, 'attribute_defs' => $attrDefs]);
+    }
+
+    /**
+     * BULK PRICE UPDATE — preview. Upload a small file (Code + Price [+ Wholesale/Cost]); we match
+     * each code to the shop's product and return OLD vs NEW so the user reviews before applying. The
+     * apply step reuses products/grid/bulk (mode=update, stock ignored) so there's no new write path.
+     */
+    public function prices_preview(Request $request)
+    {
+        $this->authorizeForUser($request->user('api'), 'update', Product::class);
+        [$rows, $error] = $this->import_read_sheet($request);
+        if ($error) {
+            return $error;
+        }
+        if (empty($rows)) {
+            return response()->json(['status' => false, 'msg' => 'The file is empty.'], 422);
+        }
+
+        \App\Support\Tenant::ensureBoundFromWarehouse($request->input('warehouse_id'));
+
+        $headers  = array_map(fn($h) => (string) $h, $rows[0]);
+        $map      = ProductImportService::suggestMapping($headers);
+        $codeIdx  = $map['code'] ?? null;
+        $priceIdx = $map['price'] ?? null;
+        $wsIdx    = $map['wholesale_price'] ?? null;
+        $costIdx  = $map['cost'] ?? null;
+        if ($codeIdx === null || $priceIdx === null) {
+            return response()->json(['status' => false, 'msg' => 'The file needs a "Code" column and a "Price" column.'], 422);
+        }
+
+        $num = function ($v) {
+            if ($v === null || $v === '') return null;
+            return (float) str_replace([',', ' '], '', (string) $v);
+        };
+
+        $data  = array_slice($rows, 1);
+        $codes = [];
+        foreach ($data as $r) {
+            $c = trim((string) ($r[$codeIdx] ?? ''));
+            if ($c !== '') $codes[] = $c;
+        }
+        $products = Product::whereIn('code', array_values(array_unique($codes)))
+            ->get(['id', 'code', 'name', 'price', 'wholesale_price', 'cost'])->keyBy('code');
+
+        $out = [];
+        $found = 0; $missing = 0; $changed = 0;
+        foreach ($data as $r) {
+            $code = trim((string) ($r[$codeIdx] ?? ''));
+            if ($code === '') continue;
+            $newPrice = $num($r[$priceIdx] ?? null);
+            $line = [
+                'code'          => $code,
+                'new_price'     => $newPrice,
+                'new_wholesale' => $wsIdx !== null ? $num($r[$wsIdx] ?? null) : null,
+                'new_cost'      => $costIdx !== null ? $num($r[$costIdx] ?? null) : null,
+                'found'         => false, 'name' => null, 'old_price' => null, 'old_wholesale' => null,
+            ];
+            $p = $products->get($code);
+            if ($p) {
+                $found++;
+                $line['found'] = true;
+                $line['name'] = $p->name;
+                $line['old_price'] = (float) $p->price;
+                $line['old_wholesale'] = $p->wholesale_price !== null ? (float) $p->wholesale_price : null;
+                if ($newPrice !== null && abs($newPrice - (float) $p->price) > 0.001) $changed++;
+            } else {
+                $missing++;
+            }
+            $out[] = $line;
+        }
+
+        return response()->json([
+            'status'  => true,
+            'rows'    => $out,
+            'summary' => ['total' => count($out), 'found' => $found, 'missing' => $missing, 'changed' => $changed],
+        ]);
+    }
+
+    /**
+     * BULK PRICE UPDATE — apply. Directly updates ONLY price / wholesale / cost on the matched
+     * products (by code). A dedicated path (not the import engine) because a price-only file has no
+     * name/category, which the create/upsert engine requires. Stock and everything else untouched.
+     */
+    public function prices_apply(Request $request)
+    {
+        $this->authorizeForUser($request->user('api'), 'update', Product::class);
+        \App\Support\Tenant::ensureBoundFromWarehouse($request->input('warehouse_id'));
+
+        $rows = (array) $request->input('rows', []);
+        if (empty($rows)) {
+            return response()->json(['status' => false, 'message' => 'Nothing to update.'], 422);
+        }
+        if (count($rows) > 5000) {
+            return response()->json(['status' => false, 'message' => 'Too many rows — 5000 at a time.'], 422);
+        }
+        ini_set('max_execution_time', 600);
+
+        $updated = 0; $missing = 0; $errors = 0;
+        foreach ($rows as $r) {
+            $r = (array) $r;
+            $code = trim((string) ($r['code'] ?? ''));
+            if ($code === '') { $errors++; continue; }
+            $p = Product::where('code', $code)->first();   // company-scoped by the global scope
+            if (!$p) { $missing++; continue; }
+
+            $dirty = false;
+            if (isset($r['price']) && $r['price'] !== '' && is_numeric($r['price'])) { $p->price = (float) $r['price']; $dirty = true; }
+            if (isset($r['wholesale_price']) && $r['wholesale_price'] !== '' && is_numeric($r['wholesale_price'])) { $p->wholesale_price = (float) $r['wholesale_price']; $dirty = true; }
+            if (isset($r['cost']) && $r['cost'] !== '' && is_numeric($r['cost'])) { $p->cost = (float) $r['cost']; $dirty = true; }
+            if ($dirty) { $p->save(); $updated++; }
+        }
+
+        return response()->json([
+            'status'  => true,
+            'summary' => ['total' => count($rows), 'updated' => $updated, 'missing' => $missing, 'errors' => $errors],
+        ]);
+    }
+
+    /** Write the error/skip rows to a CSV, neutralising spreadsheet formula injection. */
+    private function import_write_error_csv($id, array $problems): string
+    {
+        $dir = public_path('import/errors');
+        if (!File::isDirectory($dir)) {
+            File::makeDirectory($dir, 0755, true);
+        }
+        $companyId = \App\Support\Tenant::id() ?: 0;
+        $relative  = 'import/errors/import_' . $companyId . '_' . $id . '.csv';
+        $full      = public_path($relative);
+
+        $fh = fopen($full, 'w');
+        fputcsv($fh, ['row', 'status', 'code', 'name', 'messages']);
+        foreach ($problems as $r) {
+            fputcsv($fh, [
+                $r['line'],
+                $r['status'],
+                $this->import_csv_safe($r['code']),
+                $this->import_csv_safe($r['name']),
+                $this->import_csv_safe(implode(' | ', $r['messages'])),
+            ]);
+        }
+        fclose($fh);
+
+        return $relative;
+    }
+
+    /** Prefix any cell that could be read as a formula with a single quote. */
+    private function import_csv_safe($value): string
+    {
+        $v = (string) $value;
+        if ($v !== '' && in_array($v[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+            return "'" . $v;
+        }
+        return $v;
+    }
+
+    /** Step 4 — download the stored, formula-safe error report for an import run. */
+    public function import_errors_csv(Request $request, $id)
+    {
+        $this->authorizeForUser($request->user('api'), 'view', Product::class);
+        $audit = ProductImport::find($id); // tenant-scoped: only this company's imports
+        if (!$audit || !$audit->error_report_path) {
+            return response()->json(['status' => false, 'msg' => 'No error report for this import'], 404);
+        }
+        $full = public_path($audit->error_report_path);
+        if (!File::exists($full)) {
+            return response()->json(['status' => false, 'msg' => 'Error report file is missing'], 404);
+        }
+        return response()->download($full, 'import_errors_' . $id . '.csv');
     }
 
     // Generate_random_code

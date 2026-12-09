@@ -27,8 +27,13 @@ class ConfineMobileToken
         'mobile/product/refdata',
         'mobile/product/lookup',
         'mobile/product/create',
+        'mobile/proof',
+        'mobile/bill-scan',     // Scan Bill: phone → AI extract
+        'mobile/bill-push',     // Scan Bill: phone → store items for a target
+        'mobile/sale-status',   // + a trailing /{id} (stripped below)
         'scan/push',
         'scan/status',
+        'ai_assistant/command', // AI Voice Assistant (read-only) from the phone companion
     ];
 
     public function handle($request, Closure $next)
@@ -43,7 +48,8 @@ class ConfineMobileToken
 
         if (str_starts_with($name, 'Mobile Scanner')) {
             $path = preg_replace('#^api/#', '', ltrim($request->path(), '/'));
-            if (!in_array($path, self::ALLOWED, true)) {
+            $base = preg_replace('#/\d+$#', '', $path);   // strip a trailing /{id} (e.g. sale-status/5)
+            if (!in_array($path, self::ALLOWED, true) && !in_array($base, self::ALLOWED, true)) {
                 return response()->json(['message' => 'This phone is limited to the scanner app.'], 403);
             }
         }

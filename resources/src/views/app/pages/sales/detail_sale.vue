@@ -55,6 +55,34 @@
         </b-col>
       </b-row>
 
+      <!-- Original scanned bill kept for record-keeping (AI Bill Scanner). View/download only;
+           never printed, never deleted when the sale is edited. -->
+      <b-row v-if="billAttachments.length" class="mb-4">
+        <b-col md="12">
+          <div class="qs-proof-card">
+            <div class="qs-proof-title"><i class="i-File-Clipboard-File--Text"></i> Original Scanned Bill</div>
+            <div v-for="a in billAttachments" :key="a.id" class="qs-bill-row">
+              <i class="i-File" style="font-size:18px; color:#7a5cff;"></i>
+              <span class="qs-bill-name ml-2">{{ a.original_name || ('Bill #' + a.id) }}</span>
+              <small class="text-muted ml-2">{{ a.scanned_at }}</small>
+              <span class="qs-bill-actions">
+                <button type="button" class="btn btn-sm btn-outline-primary mr-2" :disabled="a._busy" @click="viewBill(a)"><i class="i-Eye-Visible"></i> View</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" :disabled="a._busy" @click="downloadBill(a)"><i class="i-Download"></i> Download</button>
+              </span>
+            </div>
+          </div>
+        </b-col>
+      </b-row>
+
+      <!-- Who sold it — set when a phone "Sell here" sale was completed on the till. Not printed. -->
+      <b-row v-if="sale.sold_by_label" class="mb-3">
+        <b-col md="12">
+          <span class="badge badge-pill" style="background:#f3f0ff; color:#4b2fd6; font-size:13px; padding:7px 14px;">
+            Sold by: {{ sale.sold_by_label }}
+          </span>
+        </b-col>
+      </b-row>
+
       <div class="invoice" id="print_Invoice">
         <div class="invoice-print">
           <b-row class="justify-content-md-center">
@@ -66,8 +94,10 @@
 
 
           <!-- Shared invoice component (single source of truth for online + offline) -->
-          <invoice-pos :sale="sale" :details="details" :currency="currentUser.currency"
+          <invoice-pos :sale="saleForInvoice" :details="details" :currency="currentUser.currency"
             :paper="posPaper" :fontSize="posFont" :note="posNote"
+            :fbr-enabled="posFbrEnabled" :fbr-reg="posFbrReg" :fbr-verify-text="posFbrVerify"
+            :fbr-show-qr="posFbrQr" :fbr-show-barcode="posFbrBarcode"
             :company="{ name: currentUser.company_name, address: currentUser.company_address, phone: currentUser.company_phone, logo: currentUser.logo, subtitle: currentUser.footer }" />
           <!-- Original inline markup kept but disabled (v-if=false) so the design lives
                only in InvoicePOS.vue now; safe to remove entirely once confirmed. -->
@@ -470,6 +500,15 @@ export default {
         || (parseFloat(this.sale.discount_percentage) || 0) > 0
         || (parseFloat(this.sale.TaxNet) || 0) > 0
         || (parseFloat(this.sale.shipping) || 0) > 0;
+    },
+    // Feed the printed invoice the sale plus its payment-proof photo URLs (image proofs only,
+    // PDFs skipped) so the proof images render on the A4 invoice / print.
+    saleForInvoice() {
+      const urls = (this.proofs || [])
+        .filter(a => String(a.url || a.name || "").toLowerCase().indexOf(".pdf") === -1)
+        .map(a => a.url)
+        .filter(Boolean);
+      return Object.assign({}, this.sale, { proofs: urls });
     }
   },
   metaInfo: {
@@ -486,10 +525,17 @@ export default {
       // Payment-proof photos captured at checkout (Easypaisa/JazzCash/bank screenshots,
       // receipts, etc.) — loaded from the credit_attachments store for this sale.
       proofs: [],
+      billAttachments: [],   // original scanned bills kept against this sale
       // Invoice Paper Setting (from pos_settings) → controls the printed receipt format.
       posPaper: "A4",
       posFont: "normal",
       posNote: "",
+      // FBR Invoice block (display only — from pos_settings.fbr_*)
+      posFbrEnabled: false,
+      posFbrReg: "",
+      posFbrVerify: "",
+      posFbrQr: true,
+      posFbrBarcode: true,
       email: {
         to: "",
         subject: "",
@@ -732,6 +778,35 @@ export default {
         .catch(() => {});
     },
 
+    //--------------- Load the original scanned bill(s) kept against this sale -----------------\\
+    loadBills() {
+      axios
+        .get("bill_scanner/for/sale/" + this.$route.params.id)
+        .then(r => { this.billAttachments = ((r.data && r.data.attachments) || []).map(a => ({ ...a, _busy: false })); })
+        .catch(() => {});
+    },
+    // The kept bill is private (auth-only) — fetch it as a blob (carries the token) then open/download.
+    fetchBillBlob(a) {
+      a._busy = true;
+      return axios.get(a.path, { responseType: "blob" }).finally(() => { a._busy = false; });
+    },
+    viewBill(a) {
+      this.fetchBillBlob(a).then(res => {
+        const url = window.URL.createObjectURL(res.data);
+        window.open(url, "_blank");
+        setTimeout(() => window.URL.revokeObjectURL(url), 60000);
+      }).catch(() => this.makeToast && this.makeToast("danger", "Could not open the bill.", "Bill"));
+    },
+    downloadBill(a) {
+      this.fetchBillBlob(a).then(res => {
+        const url = window.URL.createObjectURL(res.data);
+        const link = document.createElement("a");
+        link.href = url; link.download = a.original_name || ("bill_" + a.id);
+        document.body.appendChild(link); link.click(); document.body.removeChild(link);
+        setTimeout(() => window.URL.revokeObjectURL(url), 60000);
+      }).catch(() => {});
+    },
+
     //------------------------------------------ DELETE Sale ------------------------------\\
     Delete_Sale() {
       let id = this.$route.params.id;
@@ -773,12 +848,18 @@ export default {
   created: function () {
     this.Get_Details();
     this.loadProofs();
+    this.loadBills();
     // Load the shop's Invoice Paper Setting so the receipt prints in the chosen format.
     axios.get("get_pos_Settings").then(res => {
       const p = res.data.pos_settings || {};
       this.posPaper = p.invoice_paper_size || "A4";
       this.posFont = p.print_font_size || "normal";
       this.posNote = p.note_customer || "";
+      this.posFbrEnabled = !!p.fbr_enabled;
+      this.posFbrReg = p.fbr_reg_number || "";
+      this.posFbrVerify = p.fbr_verify_text || "";
+      this.posFbrQr = !!p.fbr_show_qr;
+      this.posFbrBarcode = !!p.fbr_show_barcode;
     }).catch(() => {});
   }
 };

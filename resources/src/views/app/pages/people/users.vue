@@ -286,6 +286,9 @@
                     :options="roles.map(roles => ({label: roles.name, value: roles.id}))"
                   />
                   <b-form-invalid-feedback>{{ errors[0] }}</b-form-invalid-feedback>
+                  <a href="#" class="d-inline-block mt-1" style="font-size:12px;color:#7a5cff;font-weight:600;" @click.prevent="openNewRole">
+                    <i class="i-Add"></i> New role
+                  </a>
                 </b-form-group>
               </validation-provider>
             </b-col>
@@ -384,6 +387,30 @@
         </div>
       </div>
     </b-modal>
+
+    <!-- Inline "New role" creator — so a role can be generated from the user form. A role is a set of
+         permissions, so the new role copies access from an existing role (refine later in Settings → Permissions). -->
+    <b-modal id="new_role" hide-footer :title="$t('Add') + ' — role'">
+      <b-form @submit.prevent="saveNewRole">
+        <b-form-group label="Role name *">
+          <b-form-input v-model="newRole.name" placeholder="e.g. Cashier, Manager" autofocus></b-form-input>
+        </b-form-group>
+        <b-form-group label="Copy access from">
+          <v-select v-model="newRole.copyFrom" :reduce="o => o.value"
+            :options="roles.map(r => ({ label: r.name, value: r.id }))" placeholder="Start with no access" />
+          <small class="text-muted">The new role starts with the same access as the chosen role. You can fine-tune it later in Settings → Permissions.</small>
+        </b-form-group>
+        <b-form-group label="Description (optional)">
+          <b-form-input v-model="newRole.description" placeholder="What is this role for?"></b-form-input>
+        </b-form-group>
+        <div class="text-right">
+          <b-button variant="outline-secondary" size="sm" class="mr-2" @click="$bvModal.hide('new_role')">Cancel</b-button>
+          <b-button variant="primary" size="sm" :disabled="newRole.saving" @click="saveNewRole">
+            {{ newRole.saving ? 'Creating…' : 'Create role' }}
+          </b-button>
+        </div>
+      </b-form>
+    </b-modal>
   </div>
 </template>
 
@@ -423,6 +450,8 @@ export default {
       permissions: {},
       users: [],
       roles: [],
+      newRole: { name: "", description: "", copyFrom: null, saving: false },
+      _selectRoleByName: null,   // after creating a role, pick it in the user form once roles reload
       warehouses: [],
       data: new FormData(),
       user: {
@@ -685,6 +714,12 @@ export default {
         .then(response => {
           this.users = response.data.users;
           this.roles = response.data.roles;
+          // Just created a role inline → select it in the open user form.
+          if (this._selectRoleByName) {
+            const r = (this.roles || []).find(x => x.name === this._selectRoleByName);
+            if (r) this.user.role_id = r.id;
+            this._selectRoleByName = null;
+          }
           this.warehouses = response.data.warehouses;
           this.totalRows = response.data.totalRows;
 
@@ -706,6 +741,40 @@ export default {
       this.reset_Form();
       this.editmode = false;
       this.$bvModal.show("New_User");
+    },
+
+    //------------------------------ Inline: create a new role -------------------------------\\
+    openNewRole() {
+      this.newRole = { name: "", description: "", copyFrom: (this.roles[0] && this.roles[0].id) || null, saving: false };
+      this.$bvModal.show("new_role");
+    },
+    saveNewRole() {
+      const nr = this.newRole;
+      if (!nr.name || !nr.name.trim()) { this.makeToast("warning", "Enter a role name.", "Role"); return; }
+      nr.saving = true;
+      const create = (perms) => {
+        axios.post("roles", { role: { name: nr.name.trim(), description: nr.description || "" }, permissions: perms || [] })
+          .then(() => {
+            this.makeToast("success", "Role \"" + nr.name.trim() + "\" created.", "Role");
+            this._selectRoleByName = nr.name.trim();   // pick it once roles reload
+            this.$bvModal.hide("new_role");
+            this.Get_Users(this.serverParams.page);
+          })
+          .catch((err) => {
+            const d = err.response && err.response.data;
+            const msg = (d && (d.message || (d.errors && Object.values(d.errors)[0] && Object.values(d.errors)[0][0]))) || "Could not create the role.";
+            this.makeToast("danger", msg, "Role");
+          })
+          .finally(() => { nr.saving = false; });
+      };
+      // Copy the chosen role's permissions so the new role is immediately usable (best-effort).
+      if (nr.copyFrom) {
+        axios.get("roles/" + nr.copyFrom + "/edit")
+          .then(({ data }) => create((data && data.permissions) || []))
+          .catch(() => create([]));
+      } else {
+        create([]);
+      }
     },
 
     //------------------------------ Show Modal (Update User) -------------------------------\\

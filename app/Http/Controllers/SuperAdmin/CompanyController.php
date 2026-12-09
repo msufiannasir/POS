@@ -66,9 +66,60 @@ class CompanyController extends Controller
             ->orderBy('id')
             ->get();
 
+        // Append the SaaS command-center fields each row needs: storage usage snapshot
+        // (used/limit/remaining/%), effective seat limit, and the plan's monthly price.
+        $rows = $companies->map(function (Company $c) {
+            $arr          = $c->toArray();
+            $meta         = $c->planMeta();
+            $arr['storage']            = \App\Support\StorageMeter::summary($c);
+            $arr['seat_limit']         = $c->seatLimit();
+            $arr['plan_price_monthly'] = (int) ($meta['price_monthly'] ?? 0);
+            $arr['plan_currency']      = $meta['currency'] ?? 'PKR';
+            return $arr;
+        });
+
         return response()->json([
-            'companies'       => $companies,
+            'companies'       => $rows,
             'platform_domain' => $this->platformDomain(),
+        ]);
+    }
+
+    /**
+     * Super-admin "Increase storage": set a per-shop storage limit override (in MB).
+     * Null/0 resets to the plan default. Logged for audit.
+     */
+    public function setStorageLimit(Request $request, $id)
+    {
+        $data = $request->validate([
+            'storage_limit_mb' => 'nullable|integer|min:0|max:' . (1024 * 1024 * 1024), // up to 1 PB
+        ]);
+        $company = Company::withoutGlobalScopes()->findOrFail($id);
+        $company->storage_limit_mb = $data['storage_limit_mb'] ?: null;
+        $company->save();
+
+        \App\Models\ActivityLog::record(
+            'company.storage_limit',
+            'Set storage limit for ' . $company->name . ' to ' .
+                (is_null($company->storage_limit_mb) ? 'plan default' : \App\Support\StorageMeter::human((int) $company->storage_limit_mb)),
+            'company', $company->id, true
+        );
+
+        return response()->json([
+            'success' => true,
+            'storage' => \App\Support\StorageMeter::summary($company->refresh()),
+        ]);
+    }
+
+    /**
+     * Super-admin "Refresh usage": recompute one shop's storage snapshot on demand.
+     */
+    public function recomputeStorage($id)
+    {
+        $company = Company::withoutGlobalScopes()->findOrFail($id);
+        \App\Support\StorageMeter::recompute((int) $company->id);
+        return response()->json([
+            'success' => true,
+            'storage' => \App\Support\StorageMeter::summary($company->refresh()),
         ]);
     }
 
@@ -88,10 +139,22 @@ class CompanyController extends Controller
             // or shop.localhost). Dots allowed; stored as-is. Blank = auto-generate.
             // This backend rule is authoritative — the frontend only sanitizes for UX.
             'slug'           => 'nullable|string|max:191|regex:/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/|unique:companies,slug',
+            // Subscription wizard (step 2/3). All optional — a plain create (no wizard) still works.
+            'plan'            => 'nullable|string|in:' . implode(',', array_keys(config('plans.plans', []))),
+            'is_trial'        => 'nullable|boolean',
+            'onedrive_folder' => 'nullable|string|max:512',
+            // Owner / shop phone — required; stored on settings.CompanyPhone by the onboarding service.
+            'company_phone'   => 'required|string|max:40',
         ], [
             'slug.regex'  => 'Domain may contain only lowercase letters, numbers, dots and hyphens.',
             'slug.unique' => 'That domain is already taken.',
         ]);
+
+        // Pull the wizard-only fields out before onboarding (which expects just the shop/owner data).
+        $plan           = $request->input('plan', 'basic');
+        $isTrial        = (bool) $request->input('is_trial', false);
+        $onedriveFolder = $request->input('onedrive_folder');
+        unset($data['plan'], $data['is_trial'], $data['onedrive_folder']);
 
         // Blank domain -> let the onboarding service auto-generate one.
         if (empty($data['slug'])) {
@@ -110,6 +173,14 @@ class CompanyController extends Controller
         $data['platform_domain'] = $this->platformDomain();
 
         $company = $onboarding->create($data);
+
+        // Apply the chosen subscription plan: store plan + trial/renewal dates + backup mode,
+        // and seed the plan's feature preset (disable every feature the plan doesn't include).
+        try {
+            $this->applyPlanToCompany($company, $plan, $isTrial, $onedriveFolder);
+        } catch (\Throwable $e) {
+            \Log::warning('Plan setup failed for company ' . $company->id . ': ' . $e->getMessage());
+        }
 
         // Assign this new site a UNIQUE local DB port (reusing a freed one if available) so its
         // single-file installer never collides with another single-site app on the same PC.
@@ -133,6 +204,60 @@ class CompanyController extends Controller
             'message' => 'Company created.',
             'company' => $company,
         ], 201);
+    }
+
+    /**
+     * Apply a subscription plan to a freshly-created company:
+     *  - store plan, trial flag, trial/subscription end dates and backup mode;
+     *  - seed the plan's feature preset by writing a DISABLED company_features row
+     *    (scope=superadmin) for every catalogue feature the plan does NOT include —
+     *    the exact mechanism Feature Control uses, so plans and manual toggles compose.
+     */
+    private function applyPlanToCompany(Company $company, string $plan, bool $isTrial, ?string $onedriveFolder): void
+    {
+        $plans = config('plans.plans', []);
+        $def   = $plans[$plan] ?? ($plans['basic'] ?? null);
+        if (!$def) return;
+
+        $catalog = array_keys(config('features', []));
+        $granted = ($def['features'] ?? []) === '*'
+            ? $catalog
+            : array_values(array_intersect($catalog, (array) ($def['features'] ?? [])));
+        $disabled = array_values(array_diff($catalog, $granted));
+
+        // Dates: a trial sets trial_ends_at; a paid plan sets subscription_ends_at (1 month).
+        $trialDays = (int) config('plans.trial_days', 14);
+        $trialEnds = $isTrial ? now()->addDays($trialDays)->toDateString() : null;
+        $subEnds   = $isTrial ? null : now()->addMonth()->toDateString();
+
+        // Persist plan columns (guarded: skip silently if the migration hasn't run yet).
+        $S = \Illuminate\Support\Facades\Schema::class;
+        $cols = [];
+        if ($S::hasColumn('companies', 'plan'))                 $cols['plan'] = $plan;
+        if ($S::hasColumn('companies', 'is_trial'))             $cols['is_trial'] = $isTrial ? 1 : 0;
+        if ($S::hasColumn('companies', 'trial_ends_at'))        $cols['trial_ends_at'] = $trialEnds;
+        if ($S::hasColumn('companies', 'subscription_ends_at')) $cols['subscription_ends_at'] = $subEnds;
+        if ($S::hasColumn('companies', 'backup_mode'))          $cols['backup_mode'] = $def['backup_mode'] ?? null;
+        if ($S::hasColumn('companies', 'onedrive_folder'))      $cols['onedrive_folder'] = $onedriveFolder ?: null;
+        if ($cols) {
+            DB::table('companies')->where('id', $company->id)->update($cols);
+        }
+
+        // Seed the feature preset (rewrite only the super-admin's own rows for this company).
+        DB::transaction(function () use ($company, $disabled) {
+            DB::table('company_features')->where('company_id', $company->id)->where('scope', 'superadmin')->delete();
+            if (!empty($disabled)) {
+                $now  = now();
+                $rows = array_map(fn ($k) => [
+                    'company_id' => $company->id,
+                    'feature'    => $k,
+                    'scope'      => 'superadmin',
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ], $disabled);
+                DB::table('company_features')->insert($rows);
+            }
+        });
     }
 
     /**
@@ -908,6 +1033,7 @@ class CompanyController extends Controller
             $features[] = [
                 'key'     => $key,
                 'label'   => $def['label'] ?? $key,
+                'group'   => $def['group'] ?? 'site',   // 'site' | 'mobile' — groups the Feature Control page
                 'enabled' => !in_array($key, $disabled, true),
             ];
         }

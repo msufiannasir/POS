@@ -95,7 +95,7 @@
 
                 <b-dropdown-item title="Edit"
                   v-if="currentUserPermissions.includes('Sales_edit') && props.row.sale_has_return == 'no'"
-                  :to="'/app/sales/edit/' + props.row.id">
+                  :to="'/app/sales/sale?edit=' + props.row.id">
                   <i class="nav-icon i-Pen-2 font-weight-bold mr-2"></i>
                   {{ $t('EditSale') }}
                 </b-dropdown-item>
@@ -372,7 +372,14 @@
     <validation-observer ref="Add_payment">
       <b-modal hide-footer size="lg" id="Add_Payment" :title="EditPaiementMode ? $t('EditPayment') : $t('AddPayment')">
         <b-form @submit.prevent="Submit_Payment">
-          <h1 class="text-center mt-3 mb-3">{{ client_name }}</h1>
+          <h1 class="text-center mt-3 mb-2">{{ client_name }}</h1>
+          <!-- Payment summary so the cashier sees Grand Total / already Paid / Due at a glance, and
+               can decide how much to pay now (the Paying Amount below defaults to the full due). -->
+          <div class="pay-summary" v-if="!EditPaiementMode">
+            <div><span>Grand Total</span><strong>{{ currentUser.currency }} {{ formatNumber(sale.GrandTotal || 0, 2) }}</strong></div>
+            <div><span>Already paid</span><strong>{{ currentUser.currency }} {{ formatNumber(sale.paid_amount || 0, 2) }}</strong></div>
+            <div class="due"><span>Due now</span><strong>{{ currentUser.currency }} {{ formatNumber(due || 0, 2) }}</strong></div>
+          </div>
           <b-row>
             <!-- date -->
             <b-col lg="4" md="12" sm="12">
@@ -457,7 +464,7 @@
             <!-- Extreme Performance -->
             <b-col lg="4" md="12" sm="12">
               <label>{{ $t('Remaining Amount') }} :</label>
-              <p class="change_amount">{{ parseFloat((sale.GrandTotal || 0) - (payment.montant || 0)).toFixed(2) }}</p>
+              <p class="change_amount">{{ parseFloat(Math.max(0, (due || 0) - (payment.montant || 0))).toFixed(2) }}</p>
             </b-col>
             <!-- Extreme Performance -->
             
@@ -631,6 +638,11 @@
         :paper="(pos_settings && pos_settings.invoice_paper_size) || 'A4'"
         :fontSize="(pos_settings && pos_settings.print_font_size) || 'normal'"
         :note="(pos_settings && pos_settings.note_customer) || ''"
+        :fbr-enabled="!!(pos_settings && pos_settings.fbr_enabled)"
+        :fbr-reg="(pos_settings && pos_settings.fbr_reg_number) || ''"
+        :fbr-verify-text="(pos_settings && pos_settings.fbr_verify_text) || ''"
+        :fbr-show-qr="!!(pos_settings && pos_settings.fbr_show_qr)"
+        :fbr-show-barcode="!!(pos_settings && pos_settings.fbr_show_barcode)"
       />
       <!-- Old hardcoded A4 invoice kept but disabled (v-if=false) for reference/rollback. -->
       <div id="invoice-POS-OLD" v-if="false">
@@ -1217,6 +1229,13 @@ export default {
           field: "customer_phone",
           tdClass: "text-left",
           thClass: "text-left"
+        },
+        {
+          label: "Sold by",
+          field: "sold_by_label",
+          tdClass: "text-left",
+          thClass: "text-left",
+          sortable: false
         },
         // Extreme Performance
         // {
@@ -2631,6 +2650,12 @@ export default {
 <style>
 .sales-dues-summary { display:flex; justify-content:space-between; align-items:center; background:rgba(243,156,18,.1); border-radius:8px; padding:10px 14px; margin-bottom:12px; font-weight:600; }
 .sales-dues-summary strong { font-size:20px; color:#d98200; }
+.pay-summary { display:flex; gap:10px; justify-content:center; margin-bottom:16px; flex-wrap:wrap; }
+.pay-summary > div { flex:1 1 0; min-width:120px; text-align:center; background:#f6f7fb; border-radius:8px; padding:8px 12px; }
+.pay-summary span { display:block; font-size:11px; text-transform:uppercase; letter-spacing:.4px; color:#8a94a6; }
+.pay-summary strong { font-size:17px; color:#3b4252; }
+.pay-summary .due { background:rgba(243,156,18,.12); }
+.pay-summary .due strong { color:#d98200; }
 .sales-due-amt { font-weight:800; color:#d98200; }
 .total {
   font-weight: bold;

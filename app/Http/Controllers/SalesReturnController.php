@@ -292,6 +292,52 @@ class SalesReturnController extends BaseController
 
             }
             SaleReturnDetails::insert($orderDetails);
+
+            // ONE-STEP REFUND (saman wapsi → paisa wapsi): if the screen sent a refund block,
+            // give the cash back now instead of as a separate step. Mirrors PaymentSaleReturns@store
+            // (create the payment row, decrement the account balance, mark the return paid/partial),
+            // all inside this same transaction so stock-back + return + refund commit together.
+            // Refund is capped at the LESSER of this return's total and what the customer actually
+            // paid on the parent sale, so we can never hand back more than was received. A missing
+            // or 0 refund keeps the old behaviour (return created 'unpaid' → refund later).
+            $refund = $request->input('refund');
+            $refundAmt = $refund ? (float) ($refund['amount'] ?? 0) : 0;
+            if ($refundAmt > 0) {
+                $paidOnSale = $request->sale_id
+                    ? (float) (Sale::where('id', $request->sale_id)->value('paid_amount') ?? 0)
+                    : (float) $order->GrandTotal;
+                $cap = min((float) $order->GrandTotal, $paidOnSale);
+                if ($refundAmt > $cap) $refundAmt = $cap;
+            }
+            if ($refundAmt > 0) {
+                $accountId = $refund['account_id'] ?? null;
+                $due = (float) $order->GrandTotal - $refundAmt;
+                $payment_statut = ($due <= 0.0) ? 'paid' : 'partial';
+
+                // NOTE: no separate sync capture here — the refund block rides inside this return's
+                // captured request payload (SyncOutbox/CloudOutbox below), so replaying the return
+                // re-creates the refund. This matches the standalone PaymentSaleReturns@store path.
+                $pay = new PaymentSaleReturns;
+                $pay->sale_return_id = $order->id;
+                $pay->account_id = $accountId ?: null;
+                $pay->Ref = app('App\Http\Controllers\PaymentSaleReturnsController')->getNumberOrder();
+                $pay->date = $request->date;
+                $pay->Reglement = $refund['method'] ?? 'cash';
+                $pay->montant = $refundAmt;
+                $pay->change = 0;
+                $pay->notes = 'Refund on return ' . $order->Ref;
+                $pay->user_id = Auth::user()->id;
+                $pay->save();
+
+                if ($accountId && Account::where('id', $accountId)->exists()) {
+                    $acc = Account::find($accountId);
+                    $acc->update(['balance' => $acc->balance - $refundAmt]);
+                }
+
+                $order->paid_amount = $refundAmt;
+                $order->payment_statut = $payment_statut;
+                $order->save();
+            }
         }, 10);
 
         // DESKTOP→CLOUD: queue this sale return so sync:push replays it on the cloud
@@ -890,6 +936,11 @@ class SalesReturnController extends BaseController
         $Return_detail['shipping'] = 0;
         $Return_detail['statut'] = "received";
         $Return_detail['notes'] = "";
+        // Parent-sale payment info so the return screen can offer a one-step cash refund and cap
+        // it at what the customer actually paid (saman wapsi → paisa wapsi). 0 → no refund panel.
+        $Return_detail['paid_amount'] = (float) $SaleReturn->paid_amount;
+        $Return_detail['sale_grand_total'] = (float) $SaleReturn->GrandTotal;
+        $Return_detail['payment_statut'] = $SaleReturn->payment_statut;
 
         $detail_id = 0;
         foreach ($SaleReturn['details'] as $detail) {

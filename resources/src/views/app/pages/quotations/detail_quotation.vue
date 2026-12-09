@@ -205,6 +205,10 @@
                   <td style="text-align:left; padding:2px 15px 2px 0;"><strong>Shipping:</strong></td>
                   <td style="text-align:right; padding:2px 0;">{{ currentUser.currency }} {{ formatNumber(quote.shipping, 2) }}</td>
                 </tr>
+                <tr v-if="(parseFloat(quote.carriage_fee) || 0) > 0">
+                  <td style="text-align:left; padding:2px 15px 2px 0;"><strong>Carriage Fee:</strong></td>
+                  <td style="text-align:right; padding:2px 0;">{{ currentUser.currency }} {{ formatNumber(quote.carriage_fee, 2) }}</td>
+                </tr>
                 <tr style="border-top:1px solid #000;">
                   <td style="text-align:left; padding:4px 15px 2px 0;"><strong>Total:</strong></td>
                   <td style="text-align:right; padding:4px 0;"><strong>{{ currentUser.currency }} {{ formatNumber(quote.GrandTotal, 2) }}</strong></td>
@@ -326,6 +330,10 @@
                     <td>{{currentUser.currency}} {{quote.shipping.toFixed(2)}}</td>
                   </tr>
                   <tr>
+                    <td class="bold">Carriage Fee</td>
+                    <td>{{currentUser.currency}} {{(parseFloat(quote.carriage_fee) || 0).toFixed(2)}}</td>
+                  </tr>
+                  <tr>
                     <td>
                       <span class="font-weight-bold">{{$t('Total')}}</span>
                     </td>
@@ -384,7 +392,8 @@ export default {
       return (parseFloat(this.quote.discount) || 0) > 0
         || (parseFloat(this.quote.discount_percentage) || 0) > 0
         || (parseFloat(this.quote.TaxNet) || 0) > 0
-        || (parseFloat(this.quote.shipping) || 0) > 0;
+        || (parseFloat(this.quote.shipping) || 0) > 0
+        || (parseFloat(this.quote.carriage_fee) || 0) > 0;
     }
   },
 

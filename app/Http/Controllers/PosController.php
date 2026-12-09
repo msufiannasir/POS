@@ -75,7 +75,11 @@ class PosController extends BaseController
                 $discPct  = min(max((float) $request->discount_percentage, 0), 100);
                 $discAmt  = max((float) $request->discount, 0) + ($serverLineSum * $discPct / 100);
                 $afterDisc = max($serverLineSum - $discAmt, 0);
-                $serverGrand = $afterDisc + ($afterDisc * ((float) $request->tax_rate) / 100) + (float) $request->shipping;
+                // Order-level tax: a percentage of the post-discount subtotal (tax_rate) PLUS any
+                // fixed tax amount (tax_amount). Quick Sale sends one or the other; both are summed
+                // here so a fixed-amount tax passes the integrity check the same as a percentage.
+                $taxAmt   = ($afterDisc * ((float) $request->tax_rate) / 100) + max((float) $request->tax_amount, 0);
+                $serverGrand = $afterDisc + $taxAmt + (float) $request->shipping;
                 $clientGrand = (float) $request->GrandTotal;
                 if ($clientGrand < 0 || abs($clientGrand - $serverGrand) > 2.0) {
                     throw \Illuminate\Validation\ValidationException::withMessages([
@@ -110,6 +114,43 @@ class PosController extends BaseController
                 $item,
                 $saleRow ? $saleRow->Ref : null
             );
+        }
+
+        // MOBILE SALE: this Quick Sale bill was loaded from a phone "Sell here" request → mark that
+        // request approved + carry its payment-proof photo onto the completed sale. Best-effort; a
+        // failure here must never undo the (already committed) sale.
+        if ($request->filled('mobile_sale_id')) {
+            try {
+                $saleForReq = Sale::find($item);
+                $req = \App\Models\MobileSaleRequest::where('company_id', optional($saleForReq)->company_id)
+                    ->where('id', (int) $request->input('mobile_sale_id'))->first();
+                if ($req && $req->status !== 'approved') {
+                    $req->update([
+                        'status'      => 'approved',
+                        'sale_id'     => $item,
+                        'approved_by' => optional($request->user('api'))->id,
+                        'approved_at' => now(),
+                    ]);
+                    if ($req->proof_path) {
+                        app(\App\Http\Controllers\MobilePosController::class)
+                            ->attachProofToSale((int) $item, $req->proof_path, optional($request->user('api'))->id);
+                    }
+                }
+            } catch (\Throwable $e) { /* best-effort — the sale is already saved */ }
+        }
+
+        // KEEP THE BILL: attach the scanned bill (kept as a pending proof) to this sale, so it shows
+        // in the sale's Payment Proof card. Best-effort — never undo an already-committed sale.
+        if ($request->filled('bill_scan_id')) {
+            try {
+                $att = \App\Models\CreditAttachment::where('id', (int) $request->input('bill_scan_id'))
+                    ->where('type', 'bill_pending')->first();   // company-scoped by the model
+                if ($att) {
+                    $att->type   = 'sale';
+                    $att->ref_id = (int) $item;
+                    $att->save();
+                }
+            } catch (\Throwable $e) { /* best-effort */ }
         }
 
         // AUDIT: flag an unusually large order-level discount (≥ 20%) so the owner can
@@ -901,6 +942,11 @@ class PosController extends BaseController
 
             }
             $item['id'] = $product_warehouse->product_id;
+            // Generic salt / formula (e.g. "Paracetamol") so Quick Sale can search by it in pharmacy.
+            $item['salt'] = $product_warehouse['product']->salt ?: '';
+            // Per-product default discount (pre-filled on the line when added, incl. offline).
+            $item['default_discount'] = (float) ($product_warehouse['product']->default_discount ?: 0);
+            $item['default_discount_type'] = $product_warehouse['product']->default_discount_type ?: 'percent';
             $firstimage = explode(',', $product_warehouse['product']->image);
             $item['image'] = $firstimage[0];
 
@@ -1043,6 +1089,8 @@ class PosController extends BaseController
             'accounts'           => $accounts,
             'products_per_page'  => $products_per_page,
             'pos_pay'            => $pos_pay,
+            // Shop setting: when ON, the till may sell past available stock (no oversell block).
+            'allow_negative_stock' => (int) PosSetting::current()->allow_negative_stock,
         ]);
     }
 
@@ -1116,6 +1164,9 @@ class PosController extends BaseController
         $order->statut = 'completed';
         $order->payment_statut = 'unpaid';
         $order->user_id = Auth::user()->id;
+        // Who/where the sale came from — e.g. "📱 Hamza" when a phone "Sell here" bill was loaded
+        // into Quick Sale and completed by the cashier. Null for ordinary till sales.
+        $order->sold_by_label = $request->input('sold_by_label') ?: null;
 
         $order->save();
 
@@ -1137,8 +1188,22 @@ class PosController extends BaseController
     // products that would go short. Mirrors the unit conversion used by the decrement in
     // store_sale_details so the numbers line up. Products with no warehouse row (stock
     // not tracked) and keep_stock lines are skipped, matching the decrement behaviour.
+    /** Shop setting: when ON, sales may exceed available stock (stock can go negative). Default OFF. */
+    private function allowNegativeStock(): bool
+    {
+        try {
+            return (bool) \App\Models\PosSetting::current()->allow_negative_stock;
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
     private function check_stock(Request $request)
     {
+        // Negative sales allowed for this shop → never block on available stock.
+        if ($this->allowNegativeStock()) {
+            return null;
+        }
         $warehouseId = $request->warehouse_id;
         $shortages = [];
         $stockCompanyId = \App\Models\Warehouse::withoutGlobalScopes()->where('id', $warehouseId)->value('company_id');
@@ -1312,18 +1377,20 @@ class PosController extends BaseController
                 // $enforceStock=false so queued sales are never rejected — they are
                 // flagged instead). This is the atomic, locked re-check that closes
                 // the race window left by the pre-transaction check_stock().
-                if ($enforceStock && ($qte_change - $product_warehouse->qte > 1e-6)) {
+                // Shop setting "Allow Negative Stock / Sales": when ON, skip the oversell guard and
+                // let stock go negative; when OFF, behaviour is exactly as before.
+                $allowNeg = $this->allowNegativeStock();
+                if (!$allowNeg && $enforceStock && ($qte_change - $product_warehouse->qte > 1e-6)) {
                     $pname = !empty($value['name']) ? $value['name'] : ('Product #' . $value['product_id']);
                     throw \Illuminate\Validation\ValidationException::withMessages([
                         'stock' => 'Not enough stock for "' . $pname . '" (available ' . $product_warehouse->qte . ').',
                     ]);
                 }
 
-                // Floor stock at 0 — never store a NEGATIVE quantity on either site. The online
-                // path already blocks oversell above (enforceStock); this also covers the replay
-                // path (offline/cross-device sales run with enforceStock=false, e.g. a product
-                // made+sold on a desktop whose cloud stock is 0), so the cloud can't go negative.
-                $product_warehouse->qte = max(0, $product_warehouse->qte - $qte_change);
+                // Floor stock at 0 by default so stock never goes negative. When the shop allows
+                // negative sales, DON'T floor — the shortfall is recorded as negative stock.
+                $newQte = $product_warehouse->qte - $qte_change;
+                $product_warehouse->qte = $allowNeg ? $newQte : max(0, $newQte);
                 $product_warehouse->save();
             }
         }

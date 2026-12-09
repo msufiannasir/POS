@@ -73,10 +73,110 @@ class ScanController extends Controller
             if ($rows->isEmpty()) return;
 
             ScanEvent::whereIn('id', $rows->pluck('id'))->update(['status' => 'consumed']);
-            $events = $rows->map(fn ($r) => ['code' => $r->code, 'qty' => (int) $r->qty, 'op' => $r->op ?: 'add'])->all();
+
+            // Resolve each scan's phone label so the till can route it to THAT phone's own bill tab
+            // (multiple phones → multiple bills). device_id is already tagged on push; null = unknown.
+            $devIds = $rows->pluck('device_id')->filter()->unique()->all();
+            $labels = $devIds
+                ? \App\Models\MobileDevice::whereIn('id', $devIds)->pluck('device_label', 'id')
+                : collect();
+
+            $events = $rows->map(fn ($r) => [
+                'code'         => $r->code,
+                'qty'          => (int) $r->qty,
+                'op'           => $r->op ?: 'add',
+                'device_id'    => $r->device_id ? (int) $r->device_id : null,
+                'device_label' => $r->device_id ? ($labels[$r->device_id] ?? null) : null,
+                'bill_seq'     => (int) ($r->bill_seq ?: 1),
+            ])->all();
         });
 
-        return response()->json(['events' => $events]);
+        // Deliver any phone payment-proof photos on the SAME poll (one request, less DB load).
+        return response()->json(['events' => $events, 'proofs' => $this->pendingProofs($company)]);
+    }
+
+    /** Read + consume any pending payment-proof photos for a company (small file queue, no DB). */
+    private function pendingProofs(int $company): array
+    {
+        $dir = storage_path('app/scan_proofs');
+        $out = [];
+        if (!is_dir($dir)) return $out;
+        $files = glob($dir . '/' . $company . '_*.jpg') ?: [];
+        sort($files);   // oldest first (filename = company_<timestamp>_...)
+        foreach ($files as $f) {
+            if (@filemtime($f) < time() - 3600) { @unlink($f); continue; }   // stale (>1h)
+            // Parse the routing tags baked into the filename: {company}_d{deviceId}_s{billSeq}_...
+            $base = basename($f);
+            $deviceId = null; $billSeq = 1;
+            if (preg_match('/_d(\d+)_s(\d+)_/', $base, $m)) {
+                $deviceId = (int) $m[1] ?: null;
+                $billSeq  = max(1, (int) $m[2]);
+            }
+            $out[] = [
+                'name'      => $base,
+                'data'      => 'data:image/jpeg;base64,' . base64_encode((string) @file_get_contents($f)),
+                'device_id' => $deviceId,
+                'bill_seq'  => $billSeq,
+            ];
+            @unlink($f);                 // consume (the till now holds it for the open bill)
+            if (count($out) >= 5) break; // cap per poll
+        }
+        return $out;
+    }
+
+    /**
+     * Till pull for PAYMENT-PROOF photos pushed from the paired phone. Returns any pending
+     * proofs (base64) for this company and consumes (deletes) them, so the till can attach
+     * them to the bill it has open. Stored as pruned files (see MobilePosController@pushProof).
+     */
+    public function proofPull(Request $request)
+    {
+        $company = $this->companyId($request);
+        if (!$company) return response()->json(['ok' => true, 'proofs' => []]);
+        return response()->json(['ok' => true, 'proofs' => $this->pendingProofs($company)]);
+    }
+
+    /**
+     * Scan Bill: the web page (Quick Sale / Purchase / Estimate) pulls the oldest pending bill the
+     * phone pushed for ITS target, then opens the Bill Scanner review pre-filled with the items.
+     * One pull consumes it. Stale rows (> 2h) are pruned so an abandoned push never pops up later.
+     */
+    public function billPull(Request $request)
+    {
+        $company = $this->companyId($request);
+        if (!$company) return response()->json(['bill' => null]);
+
+        $target = (string) $request->query('target');
+        if (!in_array($target, ['quick_sale', 'purchase', 'estimate'], true)) {
+            return response()->json(['bill' => null]);
+        }
+
+        $bill = null;
+        DB::transaction(function () use ($company, $target, &$bill) {
+            \App\Models\MobileBillPush::where('company_id', $company)
+                ->where('status', 'pending')
+                ->where('created_at', '<', now()->subHours(2))
+                ->update(['status' => 'expired']);
+
+            $row = \App\Models\MobileBillPush::where('company_id', $company)
+                ->where('target', $target)
+                ->where('status', 'pending')
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->first();
+
+            if (!$row) return;
+
+            $row->update(['status' => 'consumed']);
+            $bill = [
+                'id'           => (int) $row->id,
+                'items'        => json_decode($row->items, true) ?: [],
+                'from'         => $row->device_label,
+                'bill_scan_id' => $row->bill_scan_id ?: null,   // kept bill → links to the sale as a proof
+            ];
+        });
+
+        return response()->json(['bill' => $bill]);
     }
 
     /** Phone push: enqueue a scanned code for the till to inject into the open bill. */
@@ -93,46 +193,20 @@ class ScanController extends Controller
 
         $code = trim((string) $request->input('code'));
         $op   = in_array($request->input('op'), ['remove', 'clear'], true) ? $request->input('op') : 'add';
+        // Which of this phone's bills this scan belongs to (phone's "＋ New bill" increments it).
+        $billSeq = max(1, (int) $request->input('bill_seq', 1));
 
-        // 1) Is a bill actually open on the till? (the till heartbeats a scan_session while Quick
-        //    Sale is open). If not, tell the phone instead of silently queueing a lost scan.
+        // A till MAY be open (the till heartbeats a scan_session while Quick Sale is open), but it no
+        // longer needs to be: we SAVE the scan either way. It persists in scan_events and the till
+        // drains it the moment Quick Sale opens (a top-bar "N scanned — open till" badge nudges that),
+        // landing in this phone's own bill tab. `till_open` is just info for the phone.
         $session = ScanSession::where('company_id', $company)
             ->where('last_seen_at', '>=', now()->subSeconds(ScanSession::FRESH_SECONDS))
             ->orderByDesc('last_seen_at')->first();
-        if (!$session) {
-            return response()->json(['ok' => false, 'reason' => 'no_bill', 'till_open' => false,
-                'message' => 'No bill is open on the till. Open Quick Sale on the computer, then scan.']);
-        }
+        $tillOpen = (bool) $session;
 
-        // CLEAR: empty the whole open bill on the till. No product to resolve.
-        if ($op === 'clear') {
-            ScanEvent::create(['company_id' => $company, 'code' => '*', 'qty' => 1, 'op' => 'clear', 'status' => 'pending', 'device_id' => null]);
-            return response()->json(['ok' => true, 'till_open' => true, 'op' => 'clear']);
-        }
-
-        // Resolve for the display name (and the add-path checks below).
-        [$product, $variantId] = $this->resolve($company, $code);
-
-        // ADD only: the product must exist + be in stock. REMOVE skips these (we're taking a line
-        // that's already on the bill off — stock/existence don't matter).
-        if ($op === 'add') {
-            if (!$product) {
-                return response()->json(['ok' => false, 'reason' => 'not_found', 'till_open' => true,
-                    'message' => 'Not found in this shop: ' . $code]);
-            }
-            if ($session->warehouse_id && $product->type !== 'is_service') {
-                $pw = product_warehouse::where('warehouse_id', $session->warehouse_id)
-                    ->where('product_id', $product->id)
-                    ->where('product_variant_id', $variantId)
-                    ->first();
-                if ($pw && (float) $pw->qte <= 0) {
-                    return response()->json(['ok' => false, 'reason' => 'out_of_stock', 'till_open' => true,
-                        'message' => $product->name . ' is out of stock.']);
-                }
-            }
-        }
-
-        // Best-effort: tag the event with the sending device + heartbeat it.
+        // Best-effort: tag the event with the sending device + heartbeat it (so it routes to this
+        // phone's own bill on the till). Done up front so clear/add both carry the device id.
         $deviceId = null;
         $dev = null;
         try {
@@ -146,6 +220,35 @@ class ScanController extends Controller
             }
         } catch (\Throwable $e) { /* tagging is best-effort */ }
 
+        // CLEAR: empty this phone's bill on the till. No product to resolve.
+        if ($op === 'clear') {
+            ScanEvent::create(['company_id' => $company, 'code' => '*', 'qty' => 1, 'op' => 'clear', 'status' => 'pending', 'device_id' => $deviceId, 'bill_seq' => $billSeq]);
+            return response()->json(['ok' => true, 'till_open' => $tillOpen, 'op' => 'clear']);
+        }
+
+        // Resolve for the display name (and the add-path checks below).
+        [$product, $variantId] = $this->resolve($company, $code);
+
+        // ADD only: the product must exist. Stock is only PRE-checked here when a till is open (so
+        // we know which warehouse) — otherwise the till enforces stock when it adds the line later.
+        // REMOVE skips these (we're taking a line already on the bill off).
+        if ($op === 'add') {
+            if (!$product) {
+                return response()->json(['ok' => false, 'reason' => 'not_found', 'till_open' => $tillOpen,
+                    'message' => 'Not found in this shop: ' . $code]);
+            }
+            if ($tillOpen && $session->warehouse_id && $product->type !== 'is_service') {
+                $pw = product_warehouse::where('warehouse_id', $session->warehouse_id)
+                    ->where('product_id', $product->id)
+                    ->where('product_variant_id', $variantId)
+                    ->first();
+                if ($pw && (float) $pw->qte <= 0) {
+                    return response()->json(['ok' => false, 'reason' => 'out_of_stock', 'till_open' => true,
+                        'message' => $product->name . ' is out of stock.']);
+                }
+            }
+        }
+
         // Monitor: record what the phone sent to / removed from the till.
         \App\Models\MobileActivity::record($company, $dev, $op === 'remove' ? 'scan_remove' : 'scan_add',
             $product ? $product->name : $code, $code);
@@ -157,9 +260,13 @@ class ScanController extends Controller
             'op'         => $op,
             'status'     => 'pending',
             'device_id'  => $deviceId,
+            'bill_seq'   => $billSeq,
         ]);
 
-        return response()->json(['ok' => true, 'till_open' => true, 'op' => $op, 'name' => $product ? $product->name : $code]);
+        return response()->json([
+            'ok' => true, 'till_open' => $tillOpen, 'op' => $op, 'name' => $product ? $product->name : $code,
+            'message' => $tillOpen ? null : 'Saved — it will drop into the till when Quick Sale is opened.',
+        ]);
     }
 
     /** Phone status: is a till currently listening for this company, and which bill? */
@@ -177,6 +284,18 @@ class ScanController extends Controller
             'till_open'  => (bool) $session,
             'bill_label' => $session ? $session->bill_label : null,
         ]);
+    }
+
+    /**
+     * How many phone scans are waiting to be pulled (so the app shell can show a "N scanned —
+     * open till" badge when Quick Sale isn't open). READ-ONLY: does not consume anything.
+     */
+    public function pendingCount(Request $request)
+    {
+        $company = $this->companyId($request);
+        if (!$company) return response()->json(['count' => 0]);
+        $count = ScanEvent::where('company_id', $company)->where('status', 'pending')->count();
+        return response()->json(['count' => $count]);
     }
 
     /** Resolve a scanned code to [Product, variantId] within a company (by product code, else variant code). */

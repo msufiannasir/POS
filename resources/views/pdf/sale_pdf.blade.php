@@ -9,21 +9,21 @@
       * { font-family: DejaVu Sans, sans-serif; }
       body { margin: 0; color: #1a1a1a; font-size: 12px; }
       .wrap { padding: 0; }
-      .hd { background: #141452; -webkit-print-color-adjust: exact; print-color-adjust: exact; color: #fff; }
+      .hd { background: #fff; color: #000; border: 2px solid #000; }
       .hd td { vertical-align: middle; padding: 14px 22px; }
       .hd .logo { width: 86px; }
-      .hd .logo img { height: 78px; width: 78px; border-radius: 50%; object-fit: cover; background: #000; }
+      .hd .logo img { height: 78px; width: 78px; border-radius: 50%; object-fit: cover; background: #fff; }
       .hd .co-name { font-size: 26px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px; line-height: 1.1; }
-      .hd .co-sub { font-size: 11px; letter-spacing: 3px; text-transform: uppercase; color: #c9d2e3; margin-top: 4px; }
-      .addr { background: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; color: #fff; text-align: center; font-weight: bold; padding: 8px; font-size: 12px; }
+      .hd .co-sub { font-size: 11px; letter-spacing: 3px; text-transform: uppercase; color: #333; margin-top: 4px; }
+      .addr { background: #fff; color: #000; text-align: center; font-weight: bold; padding: 8px; font-size: 12px; border: 2px solid #000; border-top: none; }
       .meta { width: 100%; border-collapse: collapse; }
       .meta td { padding: 10px 22px; font-size: 13px; }
       .meta .title { text-align: center; font-size: 20px; font-weight: bold; letter-spacing: 1px; }
       .u { text-decoration: underline; }
-      .fields { padding: 4px 22px 10px; font-size: 13px; }
-      .fields div { margin: 2px 0; }
+      .fields { padding: 10px 22px 20px; font-size: 13px; }
+      .fields div { margin: 4px 0; }
       table.items { width: 100%; border-collapse: collapse; margin-top: 4px; }
-      table.items th { background: #141452; -webkit-print-color-adjust: exact; print-color-adjust: exact; color: #fff; font-size: 11px; padding: 7px 5px; border: 1px solid #000; text-transform: uppercase; }
+      table.items th { background: #e5e5e5; -webkit-print-color-adjust: exact; print-color-adjust: exact; color: #000; font-size: 11px; padding: 7px 5px; border: 1px solid #000; text-transform: uppercase; }
       table.items td { border: 1px solid #000; padding: 5px 6px; font-size: 12px; }
       .r { text-align: right; }
       .c { text-align: center; }
@@ -48,6 +48,7 @@
 
       // Totals computed from the (dot-decimal, no-thousands) line values the controller passes.
       $subTotal = 0; $totalAmount = 0; $totalDiscount = 0; $totalTax = 0; $totalQty = 0;
+      $showDiscount = false;   // show the Discount column only if a line actually has a discount
       foreach ($details as $d) {
          $q  = (float) $d['quantity'];
          $pr = (float) $d['price'];
@@ -59,6 +60,7 @@
          $totalDiscount+= $dn * $q;
          $totalTax     += $tx * $q;
          $totalQty     += $q;
+         if ((float) ($d['discount'] ?? 0) > 0) $showDiscount = true;
       }
       $logoPath = public_path('images/' . $setting['logo']);
       $hasLogo = $setting['logo'] && $setting['logo'] !== 'logo-default.png' && is_file($logoPath);
@@ -94,11 +96,19 @@
          </tr>
       </table>
 
-      <!-- Customer fields -->
+      <!-- Customer fields — Name · Phone · Address spread across the width in three equal columns,
+           Note on its own line below (matches the on-screen invoice). Empty fields are hidden. -->
       <div class="fields">
-         <div><strong>Customer Name:</strong> {{ $custName }}</div>
-         <div><strong>Address:</strong> {{ $custAddr }}&nbsp;&nbsp;&nbsp;<strong>Phone:</strong> {{ $custPhone }}</div>
-         @if(!empty($sale['note']))<div><strong>Note:</strong> {{ $sale['note'] }}</div>@endif
+         @if(!empty($custName) || !empty($custPhone) || !empty($custAddr))
+         <table style="width:100%; border-collapse:collapse;">
+            <tr>
+               @if(!empty($custName))<td style="width:33%; vertical-align:top;"><strong>Customer Name:</strong> {{ $custName }}</td>@endif
+               @if(!empty($custPhone))<td style="width:33%; vertical-align:top;"><strong>Phone:</strong> {{ $custPhone }}</td>@endif
+               @if(!empty($custAddr))<td style="vertical-align:top;"><strong>Address:</strong> {{ $custAddr }}</td>@endif
+            </tr>
+         </table>
+         @endif
+         @if(!empty($sale['note']))<div style="margin-top:6px;"><strong>Note:</strong> {{ $sale['note'] }}</div>@endif
       </div>
 
       <!-- Line items -->
@@ -110,7 +120,7 @@
                <th style="width:8%;">Qty</th>
                <th style="width:12%;">Unit Price</th>
                <th style="width:13%;">Amount</th>
-               <th style="width:12%;">Discount</th>
+               @if($showDiscount)<th style="white-space:nowrap;">Discount</th>@endif
                <th style="width:9%;">Tax</th>
                <th style="width:12%;">Total</th>
             </tr>
@@ -126,7 +136,7 @@
                <td class="r">@if(isset($d['product_type']) && $d['product_type'] === 'is_service')-@else{{ $d['quantity'] }} {{ $d['unitSale'] }}@endif</td>
                <td class="r">{{ $cur }} {{ $fmt($d['price']) }}</td>
                <td class="r">{{ $cur }} {{ $fmt((float) $d['price'] * (float) $d['quantity']) }}</td>
-               <td class="r">@if((float) $d['DiscountNet'] > 0){{ $cur }} {{ $fmt((float) $d['DiscountNet'] * (float) $d['quantity']) }}@else-@endif</td>
+               @if($showDiscount)<td class="r">@if((float) $d['DiscountNet'] > 0){{ $cur }} {{ $fmt((float) $d['DiscountNet'] * (float) $d['quantity']) }}@else-@endif</td>@endif
                <td class="r">{{ $cur }} {{ $fmt((float) $d['taxe'] * (float) $d['quantity']) }}</td>
                <td class="r">{{ $cur }} {{ $fmt($d['total']) }}</td>
             </tr>
@@ -136,7 +146,7 @@
             @for($i = 0; $i < max(0, 12 - count($details)); $i++)
             <tr>
                <td class="c">{{ count($details) + $i + 1 }}</td>
-               <td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td>
+               <td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td>@if($showDiscount)<td>&nbsp;</td>@endif<td>&nbsp;</td><td>&nbsp;</td>
             </tr>
             @endfor
 
@@ -145,7 +155,7 @@
                <td class="r">{{ $fmt($totalQty) }}</td>
                <td>&nbsp;</td>
                <td class="r">{{ $cur }} {{ $fmt($totalAmount) }}</td>
-               <td class="r">{{ $cur }} {{ $fmt($totalDiscount) }}</td>
+               @if($showDiscount)<td class="r">{{ $cur }} {{ $fmt($totalDiscount) }}</td>@endif
                <td class="r">{{ $cur }} {{ $fmt($totalTax) }}</td>
                <td class="r">{{ $cur }} {{ $fmt($subTotal) }}</td>
             </tr>
@@ -175,11 +185,24 @@
          @if((float) $sale['due'] > 0)<div><strong>Remaining Amount:</strong> {{ $cur }} {{ $fmt($sale['due']) }}</div>@endif
       </div>
 
+      @if(!empty($proofs))
+      <div style="margin: 14px 22px 0; page-break-inside: avoid;">
+         <strong>Payment Proof:</strong>
+         <div style="margin-top:6px;">
+            @foreach($proofs as $pf)
+            <img src="{{ $pf }}" style="max-height:230px; max-width:47%; border:1px solid #ccc; padding:2px; margin:0 8px 8px 0;" />
+            @endforeach
+         </div>
+      </div>
+      @endif
+
       <div class="sign">Signature ---------------------</div>
 
       @if($setting['is_invoice_footer'] && $setting['invoice_footer'] !== null)
       <div class="foot">{{ $setting['invoice_footer'] }}</div>
       @endif
+
+      <div style="text-align:center; margin-top:14px; font-size:11px; color:#777;">Powered by Techsols</div>
    </div>
 </body>
 </html>

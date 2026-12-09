@@ -41,6 +41,12 @@ class BlockBrowserAccess
             if ($request->is('cp') || $request->is('api/shop/*')) {
                 return $next($request);
             }
+            // Public signed invoice-download link (sent to the customer on WhatsApp) — opened on the
+            // customer's own phone, so it can't carry the desktop window's UA marker. Authorised by
+            // its signed URL; generated on the fly (nothing stored).
+            if ($request->is('invoice/*')) {
+                return $next($request);
+            }
 
             if (DesktopLicense::isDesktop()
                 && filter_var(env('DESKTOP_UI_LOCK', false), FILTER_VALIDATE_BOOLEAN)) {

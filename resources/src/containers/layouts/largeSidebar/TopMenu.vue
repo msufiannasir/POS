@@ -54,15 +54,18 @@
       <li v-if="showProducts" class="tm-top" :class="{ 'is-open': openTop==='product', 'is-active': activeTop==='product' }">
         <a class="tm-label" href="#" @click.prevent="toggleTop('product')"><i class="i-Library-2"></i><span v-html="ul($t('Products'),'U')"></span><b class="tm-caret"></b></a>
         <ul class="tm-drop">
+          <!-- Priority order (per request): Products, Categories, Brands first. -->
+          <li v-if="has('products_view')" class="tm-item"><router-link to="/app/products/list" @click.native="closeAll"><i class="i-Files"></i>{{ $t('productsList') }}</router-link></li>
+          <li v-if="has('category')" class="tm-item"><router-link to="/app/products/Categories" @click.native="closeAll"><i class="i-Duplicate-Layer"></i>{{ $t('Categories') }}</router-link></li>
+          <li v-if="has('brand')" class="tm-item"><router-link to="/app/products/Brands" @click.native="closeAll"><i class="i-Bookmark"></i>{{ $t('Brand') }}</router-link></li>
           <li v-if="has('products_add')" class="tm-item"><router-link to="/app/products/store" @click.native="closeAll"><i class="i-Add-File"></i>{{ $t('AddProduct') }}</router-link></li>
           <li v-if="has('products_add')" class="tm-item"><router-link to="/app/connect_phone" @click.native="closeAll"><i class="i-QR-Code"></i>Add by phone</router-link></li>
-          <li v-if="has('products_view')" class="tm-item"><router-link to="/app/products/list" @click.native="closeAll"><i class="i-Files"></i>{{ $t('productsList') }}</router-link></li>
+          <li v-if="has('products_add')" class="tm-item"><router-link to="/app/products/grid" @click.native="closeAll"><i class="i-File-Horizontal-Text"></i>Quick Products Entry</router-link></li>
+          <li v-if="has('products_edit')" class="tm-item"><router-link to="/app/products/update-prices" @click.native="closeAll"><i class="i-Money-2"></i>Update prices</router-link></li>
           <li v-if="has('barcode_view')" class="tm-item"><router-link to="/app/products/barcode" @click.native="closeAll"><i class="i-Bar-Code"></i>{{ $t('Printbarcode') }}</router-link></li>
           <li v-if="has('count_stock')" class="tm-item"><router-link to="/app/products/count_stock" @click.native="closeAll"><i class="i-Check-2"></i>{{ $t('CountStock') }}</router-link></li>
           <li v-if="has('count_stock') || has('products_view')" class="tm-item"><router-link to="/app/stock_count" @click.native="closeAll"><i class="i-Check-2"></i>Physical Count</router-link></li>
           <li v-if="has('Purchases_add') || has('products_view')" class="tm-item"><router-link to="/app/reorder_suggestions" @click.native="closeAll"><i class="i-Shopping-Cart"></i>Reorder Suggestions</router-link></li>
-          <li v-if="has('category')" class="tm-item"><router-link to="/app/products/Categories" @click.native="closeAll"><i class="i-Duplicate-Layer"></i>{{ $t('Categories') }}</router-link></li>
-          <li v-if="has('brand')" class="tm-item"><router-link to="/app/products/Brands" @click.native="closeAll"><i class="i-Bookmark"></i>{{ $t('Brand') }}</router-link></li>
           <li v-if="has('unit')" class="tm-item"><router-link to="/app/products/Units" @click.native="closeAll"><i class="i-Quotes"></i>{{ $t('Units') }}</router-link></li>
           <li v-if="has('products_delete')" class="tm-item"><router-link to="/app/products/deleted" @click.native="closeAll"><i class="i-Trash"></i>Deleted Products</router-link></li>
         </ul>

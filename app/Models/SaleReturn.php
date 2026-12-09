@@ -13,7 +13,7 @@ class SaleReturn extends Model
     protected $dates = ['deleted_at'];
 
     protected $fillable = [
-        'date', 'Ref', 'GrandTotal',
+        'date', 'Ref', 'exchange_group', 'GrandTotal',
         'user_id', 'discount', 'shipping',
         'warehouse_id', 'client_id','sale_id', 'notes', 'TaxNet', 'tax_rate', 'statut',
         'paid_amount', 'payment_statut', 'created_at', 'updated_at', 'deleted_at',

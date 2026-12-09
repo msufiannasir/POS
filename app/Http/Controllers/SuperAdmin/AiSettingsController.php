@@ -49,7 +49,7 @@ class AiSettingsController extends Controller
     {
         $request->validate([
             'provider' => 'required|in:claude,openai,gemini',
-            'api_key'  => 'nullable|string|max:300|regex:/^[A-Za-z0-9_\-]*$/',
+            'api_key'  => 'nullable|string|max:300|regex:/^[A-Za-z0-9._\-]*$/',   // allow "." (Google AQ.… keys)
             'clear'    => 'nullable|boolean',
             'model'    => 'nullable|string|max:80|regex:/^[A-Za-z0-9._\-]*$/',
         ]);

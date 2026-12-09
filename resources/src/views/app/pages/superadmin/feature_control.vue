@@ -24,11 +24,32 @@
       <div v-else-if="isLoading" class="fc-empty">Loading features…</div>
 
       <template v-else>
-        <div class="fc-grid">
-          <label v-for="f in features" :key="f.key" class="fc-item">
-            <input type="checkbox" :checked="f.enabled" @change="toggle(f, $event)" />
-            <span class="fc-label">{{ f.label }}</span>
-          </label>
+        <!-- Site features -->
+        <div class="fc-group" v-if="siteFeatures.length">
+          <div class="fc-grouphead">
+            <span><i class="i-Monitor-2"></i> Site features</span>
+            <span class="fc-groupcount">{{ siteFeatures.filter(f => f.enabled).length }}/{{ siteFeatures.length }} on</span>
+          </div>
+          <div class="fc-grid">
+            <label v-for="f in siteFeatures" :key="f.key" class="fc-item">
+              <input type="checkbox" :checked="f.enabled" @change="toggle(f, $event)" />
+              <span class="fc-label">{{ f.label }}</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Mobile / phone features -->
+        <div class="fc-group fc-group-mobile" v-if="mobileFeatures.length">
+          <div class="fc-grouphead">
+            <span><i class="i-Smartphone-4"></i> Mobile / phone features</span>
+            <span class="fc-groupcount">{{ mobileFeatures.filter(f => f.enabled).length }}/{{ mobileFeatures.length }} on</span>
+          </div>
+          <div class="fc-grid">
+            <label v-for="f in mobileFeatures" :key="f.key" class="fc-item">
+              <input type="checkbox" :checked="f.enabled" @change="toggle(f, $event)" />
+              <span class="fc-label">{{ f.label }}</span>
+            </label>
+          </div>
         </div>
 
         <div class="fc-footer">
@@ -64,6 +85,9 @@ export default {
       return c ? c.name : "";
     },
     enabledCount() { return this.features.filter(f => f.enabled).length; },
+    // Split the list into Site vs Mobile groups so the page is easy to scan.
+    siteFeatures() { return this.features.filter(f => (f.group || "site") !== "mobile"); },
+    mobileFeatures() { return this.features.filter(f => f.group === "mobile"); },
   },
   methods: {
     makeToast(variant, msg, title) { this.$root.$bvToast.toast(msg, { title, variant, solid: true }); },
@@ -108,6 +132,11 @@ export default {
 .fc-siteselect { max-width: 320px; }
 .fc-topactions { display: flex; gap: 8px; margin-left: auto; }
 .fc-empty { color: #8a94a6; font-size: 14px; padding: 14px 4px; }
+.fc-group { margin-bottom: 18px; }
+.fc-group-mobile { margin-top: 6px; }
+.fc-grouphead { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: .5px; color: #5a4db3; background: #f3f0ff; border-radius: 8px; padding: 8px 12px; margin-bottom: 10px; }
+.fc-grouphead i { margin-right: 6px; }
+.fc-groupcount { font-size: 11px; font-weight: 700; color: #8a94a6; letter-spacing: 0; text-transform: none; }
 .fc-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px 32px; }
 @media (max-width: 700px) { .fc-grid { grid-template-columns: 1fr; } }
 .fc-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; margin: 0; cursor: pointer; }

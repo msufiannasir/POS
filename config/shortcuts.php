@@ -54,6 +54,8 @@ return [
         'discard_bill'        => 'ALT+W',
         // Send the last completed sale's invoice to the customer on WhatsApp.
         'send_whatsapp'       => 'ALT+I',
+        // Open the Sales popup (search any sale → Print / Return / Ignore).
+        'return_sale'         => 'CTRL+ALT+R',
     ],
 
     // Canonical action list (also defines display order in the management UI).
@@ -77,6 +79,7 @@ return [
         'clear_cart',
         'discard_bill',
         'send_whatsapp',
+        'return_sale',
     ],
 
     // Human-friendly labels for the management UI + validation messages.
@@ -100,6 +103,7 @@ return [
         'clear_cart'          => 'Clear Cart + Invoice Details',
         'discard_bill'        => 'Discard Bill (tab)',
         'send_whatsapp'       => 'Send invoice on WhatsApp',
+        'return_sale'         => 'Return Sale (sales popup)',
     ],
 
     // Keys a user/company is allowed to bind. Anything outside this list is
@@ -111,7 +115,8 @@ return [
         'ARROWUP', 'ARROWDOWN', 'ARROWLEFT', 'ARROWRIGHT',
         // Optional modifier combos (safe, non-reserved):
         'CTRL+ENTER', 'CTRL+D', 'CTRL+B', 'CTRL+Q', 'CTRL+P', 'CTRL+I', 'CTRL+X', 'CTRL+M', 'CTRL+W',
-        'ALT+P', 'ALT+H', 'ALT+N', 'ALT+S', 'ALT+C', 'ALT+Q', 'ALT+I', 'ALT+A', 'ALT+W',
+        'ALT+P', 'ALT+H', 'ALT+N', 'ALT+S', 'ALT+C', 'ALT+Q', 'ALT+I', 'ALT+A', 'ALT+W', 'ALT+R',
+        'CTRL+ALT+R',
     ],
 
     // Never bindable — browser/system reserved. Rejected even if requested.

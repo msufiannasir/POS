@@ -10,7 +10,7 @@
 //
 // Bump CACHE to invalidate everything on the next deploy.
 
-const CACHE = "elitepos-shell-47ba2c2e96a1a2d8";
+const CACHE = "elitepos-shell-7bfa58e15f379bb5";
 const ASSET_RE = /\.(?:js|css|woff2?|ttf|eot|png|jpg|jpeg|gif|svg|webp|ico)$/i;
 
 // Cache-match options used for EVERY lookup.
@@ -193,7 +193,7 @@ self.addEventListener("activate", (event) => {
           c.keys(),                                       // how many entries are cached?
         ]).then((r) => {
           const shellComplete = r[0].every(Boolean);
-          const chunksLikelyComplete = r[1].length >= 100; // full precache ≈ 155 entries
+          const chunksLikelyComplete = r[1].length >= 20; // trimmed precache ≈ 30 entries (critical pages + shared chunks)
           if (!(shellComplete && chunksLikelyComplete)) return; // keep old caches as fallback
           return caches.keys().then((names) =>
             Promise.all(names.filter((k) => k !== CACHE).map((k) => caches.delete(k)))
@@ -212,6 +212,11 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return; // ignore cross-origin (e.g. CDN jQuery)
   if (url.pathname.startsWith("/api/")) return; // never cache the API
+  // User-uploaded CONTENT (payment proofs, scanned bills, product images, invoices) lives under
+  // /images/. It is NOT a build asset, so it must NOT go through the time-boxed JS/CSS asset logic
+  // below — a larger image on a slow connection would blow the 2.5s cap → 504 → "the image won't
+  // load" (while its direct URL works). Let the browser fetch it normally (HTTP cache still applies).
+  if (url.pathname.startsWith("/images/")) return;
 
   // App navigations (the SPA shell): network-first, cached shell as offline fallback.
   if (req.mode === "navigate") {

@@ -17,6 +17,11 @@ class Company extends Model
         'name', 'email', 'phone', 'country',
         'slug', 'is_active', 'trial_ends_at', 'plan_id', 'owner_user_id',
         'offline_enabled', 'require_activation', 'qr_token',
+        // Subscription plan columns (migration 2026_12_04). Previously written only via guarded
+        // raw updates; whitelisted here so the super-admin renew/extend/change-plan flows work.
+        'plan', 'is_trial', 'subscription_ends_at', 'backup_mode', 'onedrive_folder',
+        // Storage quota + seat limit (migration 2026_12_09, Phase 1). Nullable = inherit plan default.
+        'storage_limit_mb', 'storage_used_mb', 'storage_calculated_at', 'seat_limit',
     ];
 
     // Desktop DB password: encrypted at rest; never in list/detail JSON (served by its own endpoint).
@@ -33,7 +38,42 @@ class Company extends Model
         'trial_ends_at' => 'datetime',
         'plan_id'       => 'integer',
         'owner_user_id' => 'integer',
+        'is_trial'      => 'boolean',
+        'subscription_ends_at' => 'datetime',
+        'storage_limit_mb' => 'integer',
+        'storage_used_mb'  => 'integer',
+        'storage_calculated_at' => 'datetime',
+        'seat_limit'       => 'integer',
     ];
+
+    // ---------------- Plan + storage/seat resolution ----------------
+
+    /** The plan definition from config/plans.php for this company (falls back to basic). */
+    public function planMeta(): array
+    {
+        $plans = config('plans.plans', []);
+        $key   = $this->plan ?: 'basic';
+        return $plans[$key] ?? ($plans['basic'] ?? []);
+    }
+
+    /** Effective storage limit in MB: per-shop override, else the plan's storage_gb, else 5 GB. */
+    public function storageLimitMb(): int
+    {
+        if (!is_null($this->storage_limit_mb)) {
+            return (int) $this->storage_limit_mb;
+        }
+        $gb = (int) ($this->planMeta()['storage_gb'] ?? 5);
+        return $gb * 1024;
+    }
+
+    /** Effective seat limit: per-shop override, else the plan's seat_limit, else 1. */
+    public function seatLimit(): int
+    {
+        if (!is_null($this->seat_limit)) {
+            return (int) $this->seat_limit;
+        }
+        return (int) ($this->planMeta()['seat_limit'] ?? 1);
+    }
 
     /**
      * All users belonging to this company (tenant).

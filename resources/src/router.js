@@ -112,6 +112,16 @@ const baseRoutes = [
                     )
             },
 
+            // Mobile Sale — phone "Sell here" sales awaiting cashier approval
+            {
+                path: "/app/mobile_sales",
+                name: "mobile_sales",
+                component: () =>
+                    import(
+                        /* webpackChunkName: "mobile_sales" */ "./views/app/pages/sales/mobile_sales"
+                    )
+            },
+
             // Stock Card — per-product in/out ledger with running balance
             {
                 path: "/app/stock_card",
@@ -184,6 +194,24 @@ const baseRoutes = [
                         component: () =>
                             import(
                                 /* webpackChunkName: "store_product" */ "./views/app/pages/products/Add_product"
+                            )
+                    },
+                    {
+                        // Excel-like grid: add many products at once (type or paste from Excel).
+                        path: "grid",
+                        name: "products_grid",
+                        component: () =>
+                            import(
+                                /* webpackChunkName: "products_grid" */ "./views/app/pages/products/products_grid"
+                            )
+                    },
+                    {
+                        // Bulk price update from an uploaded Code→Price file.
+                        path: "update-prices",
+                        name: "update_prices",
+                        component: () =>
+                            import(
+                                /* webpackChunkName: "update_prices" */ "./views/app/pages/products/update_prices"
                             )
                     },
                     {
@@ -1717,6 +1745,7 @@ const FEATURE_ROUTE_MAP = [
     ["/app/daily_alerts", "daily_alerts"],
     ["/app/cash_register", "cash_register"],
     ["/app/settings/mobile_activity", "mobile_monitor"],
+    ["/app/mobile_sales", "mobile_sale_approval"],
 ];
 
 function featureForRoute(path) {

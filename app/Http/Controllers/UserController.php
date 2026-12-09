@@ -222,6 +222,36 @@ class UserController extends BaseController
             $company = Auth::user()->company_id ? \App\Models\Company::find(Auth::user()->company_id) : null;
             $user['offline_enabled'] = ($company && isset($company->offline_enabled)) ? (int) $company->offline_enabled : 1;
         }
+        // Subscription / trial countdown for the navbar pill. Super-admin shows nothing; a shop
+        // shows "trial" or "active" days-left, flipping to "expired" past the end date. All fields
+        // are null-safe so this works before the plan migration has run.
+        $user['subscription'] = ['status' => 'none', 'plan' => null, 'ends_at' => null, 'days_left' => null,
+            'warn_days' => (int) config('plans.warn_days', 30), 'support_whatsapp' => (string) config('plans.support_whatsapp', '')];
+        try {
+            if (!Auth::user()->is_super_admin) {
+                $c = isset($company) && $company ? $company : (Auth::user()->company_id ? \App\Models\Company::find(Auth::user()->company_id) : null);
+                if ($c) {
+                    $trialEnds = isset($c->trial_ends_at) ? $c->trial_ends_at : null;
+                    $subEnds   = isset($c->subscription_ends_at) ? $c->subscription_ends_at : null;
+                    $isTrial   = isset($c->is_trial) ? (bool) $c->is_trial : false;
+                    $endRaw = ($isTrial && $trialEnds) ? $trialEnds : $subEnds;
+                    if ($endRaw) {
+                        $end  = \Carbon\Carbon::parse($endRaw)->endOfDay();
+                        $days = (int) ceil(now()->floatDiffInDays($end, false));
+                        $user['subscription'] = [
+                            'status'           => $days < 0 ? 'expired' : ($isTrial && $trialEnds ? 'trial' : 'active'),
+                            'plan'             => isset($c->plan) ? $c->plan : null,
+                            'ends_at'          => \Carbon\Carbon::parse($endRaw)->toDateString(),
+                            'days_left'        => $days,
+                            'warn_days'        => (int) config('plans.warn_days', 30),
+                            'support_whatsapp' => (string) config('plans.support_whatsapp', ''),
+                        ];
+                    } elseif (isset($c->plan) && $c->plan) {
+                        $user['subscription']['plan'] = $c->plan;
+                    }
+                }
+            }
+        } catch (\Throwable $e) { /* columns not migrated yet — leave status 'none' */ }
         // Quick Sale keyboard shortcuts, resolved config -> company -> user.
         // Lets the SPA apply the right bindings on load with no extra request.
         $user['quick_sale_shortcuts'] = \App\Services\ShortcutService::resolve(Auth::user());

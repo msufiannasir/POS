@@ -6,6 +6,10 @@
     <div class="qs2-topbar">
       <div class="qs2-brand"><i class="i-Receipt-4"></i> QUICK SALE</div>
       <div class="qs2-topmeta">
+        <button v-if="$featureOn('mobile_sale_approval') && mobileSalePending > 0" type="button" class="qs2-msale-btn" @click="openMobileSales"
+                title="Phone sales — load one into the cart, review, then Complete Sale">
+          <i class="i-Smartphone-4"></i> Mobile sales <span class="qs2-msale-badge">{{ mobileSalePending }}</span>
+        </button>
         <span class="qs2-inv">Invoice #: <strong>{{ invoicePreview }}</strong></span>
         <button v-if="canViewDues" type="button" class="qs2-dues-btn" @click="openPendingDues" :disabled="!isOnline"
                 :title="isOnline ? 'Customers who owe on credit (udhaar)' : 'Available online'">
@@ -43,6 +47,312 @@
           </table>
           <p class="text-muted small mb-0">“Pay due” records the payment against the customer’s unpaid bills (oldest first).</p>
         </div>
+      </div>
+    </b-modal>
+
+    <!-- Mobile "Sell here" sales → load one into the Quick Sale cart, review, then Complete Sale. -->
+    <b-modal id="qs_mobile_sales" size="lg" title="📱 Mobile sales — load into the cart" hide-footer>
+      <div v-if="mobileSales.busy" class="text-center py-4"><i class="i-Loading"></i> Loading…</div>
+      <div v-else>
+        <div v-if="!mobileSales.list.length" class="text-center text-muted py-4">No phone sales waiting. 🎉</div>
+        <div v-else>
+          <p class="text-muted small mb-2">A salesman completed these on a phone. Load one into the cart to review / add items, then <strong>Complete Sale</strong>.</p>
+          <table class="table table-sm">
+            <thead><tr><th>Salesman</th><th class="text-center">Items</th><th class="text-right">Total</th><th>Payment</th><th></th></tr></thead>
+            <tbody>
+              <tr v-for="r in mobileSales.list" :key="r.id">
+                <td><strong>📱 {{ r.device_label || 'Phone' }}</strong></td>
+                <td class="text-center">{{ r.item_count }} ({{ r.qty_total }})</td>
+                <td class="text-right">{{ currencySym }} {{ money(r.grand_total) }}</td>
+                <td class="text-capitalize">{{ r.payment || 'cash' }}</td>
+                <td class="text-right" style="white-space:nowrap;">
+                  <button type="button" class="btn btn-sm btn-primary" @click="loadMobileSaleToCart(r)"><i class="i-Add"></i> Load to cart</button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="text-muted small mb-0">
+            Need to reject one or see history?
+            <a href="#" @click.prevent="goMobileSales">Open the Mobile Sale tab</a>.
+          </p>
+        </div>
+      </div>
+    </b-modal>
+
+    <!-- Sales popup (Alt+R): search/filter any sale → Print / Return / Ignore -->
+    <b-modal id="qs_sales_lookup" size="xl" dialog-class="qs2-sl-dialog" :title="'Sales — Print / Return  (' + shortcuts.return_sale + ')'"
+             hide-footer centered @hidden="salesLookup.open = false">
+      <div class="qs2-sl-filters">
+        <input v-model="salesLookup.search" @input="salesLookupSearch" class="form-control qs2-sl-search"
+               placeholder="Search invoice #, customer name, or phone…" autofocus />
+        <input v-model="salesLookup.date" @change="salesLookupSearch" type="date" class="form-control qs2-sl-date" title="Filter by date" />
+        <select v-model="salesLookup.payment" @change="salesLookupSearch" class="form-control qs2-sl-pay" title="Filter by payment status">
+          <option value="">All payments</option>
+          <option value="paid">Paid</option>
+          <option value="partial">Partial</option>
+          <option value="unpaid">Unpaid</option>
+        </select>
+      </div>
+
+      <div v-if="salesLookup.loading" class="text-center py-4"><i class="i-Loading"></i> Loading…</div>
+      <div v-else>
+        <div v-if="!salesLookup.rows.length" class="text-center text-muted py-4">No sales found.</div>
+        <div v-else class="table-responsive">
+          <table class="table table-sm qs2-sl-table">
+            <thead>
+              <tr>
+                <th>Date</th><th>Invoice #</th><th>Customer</th>
+                <th class="text-right">Total</th><th>Status</th><th class="text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="s in salesLookup.rows" :key="s.id">
+                <td>{{ s.date }}</td>
+                <td><strong>{{ s.Ref }}</strong></td>
+                <td>
+                  {{ s.client_name || s.customer_name || '—' }}
+                  <small v-if="s.customer_phone || s.client_tele" class="d-block text-muted">{{ s.customer_phone || s.client_tele }}</small>
+                </td>
+                <td class="text-right">{{ currencySym }} {{ money(s.GrandTotal) }}</td>
+                <td>
+                  <span class="badge" :class="s.payment_status === 'paid' ? 'badge-success' : (s.payment_status === 'partial' ? 'badge-warning' : 'badge-danger')">{{ s.payment_status }}</span>
+                  <span v-if="s.sale_has_return === 'yes'" class="badge badge-secondary ml-1">returned</span>
+                </td>
+                <td class="text-right" style="white-space:nowrap;">
+                  <button type="button" class="btn btn-sm btn-outline-primary mr-1" @click="printSaleRow(s)" title="Print invoice"><i class="i-File-Copy"></i> Print</button>
+                  <button type="button" class="btn btn-sm btn-outline-danger mr-1" @click="returnSaleRow(s)" title="Return this bill"><i class="i-Back"></i> Return</button>
+                  <button type="button" class="btn btn-sm btn-outline-secondary" @click="ignoreSaleRow(s)" title="Ignore (remove from this list)">Ignore</button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="qs2-sl-foot">
+          <span class="text-muted small">{{ salesLookup.total }} sale(s)</span>
+          <div class="qs2-sl-pager">
+            <button type="button" class="btn btn-sm btn-outline-secondary" :disabled="salesLookup.page <= 1" @click="salesLookupPage(-1)">‹ Prev</button>
+            <span class="small mx-2">Page {{ salesLookup.page }} / {{ Math.max(1, Math.ceil(salesLookup.total / salesLookup.limit)) }}</span>
+            <button type="button" class="btn btn-sm btn-outline-secondary" :disabled="salesLookup.page >= Math.ceil(salesLookup.total / salesLookup.limit)" @click="salesLookupPage(1)">Next ›</button>
+          </div>
+        </div>
+      </div>
+    </b-modal>
+
+    <!-- Return popup (2nd): set how many of each item to return → confirm → real return. -->
+    <b-modal id="qs_return_popup" size="lg" :title="'Return — ' + returnPopup.saleRef" hide-footer centered
+             @hide="onReturnPopupHide" @hidden="returnPopup.open = false; returnPopup.confirm = false">
+      <div v-if="returnPopup.loading" class="text-center py-4"><i class="i-Loading"></i> Loading bill…</div>
+      <div v-else>
+        <div v-if="!returnPopup.details.length" class="text-center text-muted py-4">This bill has no returnable items.</div>
+        <div v-else>
+          <p class="text-muted small mb-2">Enter how many of each item to return (0 = don’t return it).</p>
+          <div class="table-responsive">
+            <table class="table table-sm qs2-ret-table">
+              <thead>
+                <tr><th>Item</th><th class="text-center">Sold</th><th class="text-center">Return qty</th><th class="text-right">Refund</th></tr>
+              </thead>
+              <tbody>
+                <tr v-for="d in returnPopup.details" :key="d.detail_id">
+                  <td><strong>{{ d.name }}</strong><small class="d-block text-muted">{{ d.code }}</small></td>
+                  <td class="text-center">{{ d.max_qty }}</td>
+                  <td class="text-center">
+                    <div class="qs2-ret-qty">
+                      <button type="button" class="btn btn-sm btn-outline-secondary" @click="returnBump(d, -1)">−</button>
+                      <input type="number" min="0" :max="d.max_qty" step="any" class="form-control form-control-sm text-center"
+                             v-model.number="d.quantity" @input="onReturnQty(d)" />
+                      <button type="button" class="btn btn-sm btn-outline-secondary" @click="returnBump(d, 1)">+</button>
+                    </div>
+                  </td>
+                  <td class="text-right">{{ currencySym }} {{ money(d.subtotal) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- EXCHANGE: add replacement / additional items to swap in one screen. -->
+          <div class="qs2-ex-section">
+            <div class="qs2-ex-head">
+              <i class="i-Loop"></i> Exchange — add replacement / new items <span class="text-muted">(optional)</span>
+            </div>
+            <div class="qs2-ex-search">
+              <input type="text" class="form-control form-control-sm" placeholder="Search a product by name / code to add…"
+                     v-model="returnPopup.exSearch" @input="exSearchProducts" autocomplete="off"
+                     @keydown.down.prevent="exMove(1)" @keydown.up.prevent="exMove(-1)"
+                     @keydown.enter.prevent="exEnter" @keydown.esc.prevent="returnPopup.exResults = []" />
+              <ul v-if="returnPopup.exResults.length" class="qs2-ex-results">
+                <li v-for="(p, i) in returnPopup.exResults" :key="p.id + '-' + (p.product_variant_id||0)"
+                    :class="{ 'qs2-ex-active': i === returnPopup.exHighlight, 'qs2-ex-oos': isOutOfStock(p) }"
+                    @mouseenter="returnPopup.exHighlight = i" @click="exAddItem(p)">
+                  <strong>{{ p.name }}</strong> <small class="text-muted">{{ p.code }}</small>
+                  <span v-if="exStockText(p)" class="qs2-ex-stk" :class="{ out: isOutOfStock(p) }">{{ exStockText(p) }}</span>
+                  <span class="float-right">{{ currencySym }} {{ money(p.Unit_price) }}</span>
+                </li>
+              </ul>
+            </div>
+            <table v-if="returnPopup.exItems.length" class="table table-sm qs2-ret-table mt-2">
+              <tbody>
+                <tr v-for="(it, i) in returnPopup.exItems" :key="'ex'+i">
+                  <td><strong>{{ it.name }}</strong><small class="d-block text-muted">{{ it.code }}<span v-if="it.stock != null" class="qs2-ex-stkin" :class="{ out: it.stock <= 0 }"> · {{ it.stock }} in stock</span></small></td>
+                  <td class="text-center" style="width:140px">
+                    <div class="qs2-ret-qty">
+                      <button type="button" class="btn btn-sm btn-outline-secondary" @click="exBump(it,-1)">−</button>
+                      <input type="number" min="1" step="any" class="form-control form-control-sm text-center" v-model.number="it.quantity" @input="exClampQty(it)" />
+                      <button type="button" class="btn btn-sm btn-outline-secondary" @click="exBump(it,1)">+</button>
+                    </div>
+                  </td>
+                  <td class="text-right" style="width:110px">{{ currencySym }} {{ money(exLineTotal(it)) }}</td>
+                  <td class="text-center" style="width:40px"><button type="button" class="btn btn-sm btn-outline-danger" @click="exRemove(i)"><i class="i-Close"></i></button></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Settlement bar: Return credit vs New items -> the single NET to collect or refund. -->
+          <div class="qs2-ex-settle" v-if="returnPopup.exItems.length">
+            <div class="qs2-ex-row"><span>Return credit</span><span>{{ currencySym }} {{ money(returnPopup.grand) }}</span></div>
+            <div class="qs2-ex-row"><span>New items</span><span>{{ currencySym }} {{ money(exNewTotal) }}</span></div>
+            <div class="qs2-ex-row qs2-ex-net" :class="exNet > 0 ? 'collect' : (exNet < 0 ? 'refund' : '')">
+              <span>{{ exNet > 0 ? 'Customer pays' : (exNet < 0 ? 'Refund to customer' : 'Even exchange') }}</span>
+              <span>{{ currencySym }} {{ money(Math.abs(exNet)) }}</span>
+            </div>
+            <div class="qs2-ex-pay" v-if="exNet !== 0">
+              <select class="form-control form-control-sm" v-model="returnPopup.exMethod">
+                <option value="cash">Cash</option><option value="bank">Bank</option>
+                <option value="easypaisa">Easypaisa</option><option value="jazzcash">JazzCash</option><option value="raast">Raast</option>
+              </select>
+              <select class="form-control form-control-sm" v-model="returnPopup.exAccount">
+                <option value="">— account (optional) —</option>
+                <option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.account_name }}</option>
+              </select>
+            </div>
+            <!-- Positive net: let the cashier collect a PARTIAL amount now; the rest stays as a due. -->
+            <div class="qs2-ex-pay" v-if="exNet > 0">
+              <div class="qs2-ex-paynow">
+                <label>Paying now</label>
+                <input type="text" inputmode="decimal" class="form-control form-control-sm text-right"
+                       v-model="returnPopup.exPayNow" :placeholder="money(exNet)" @blur="exFormatPayNow" />
+                <button type="button" class="btn btn-sm btn-outline-success"
+                        :class="{ active: exRemaining === 0 }" @click="returnPopup.exPayNow = exNet.toFixed(2)"
+                        title="Pay the full amount now">Full</button>
+              </div>
+              <div class="qs2-ex-remain" :class="{ due: exRemaining > 0 }">
+                Remaining: <strong>{{ currencySym }} {{ money(exRemaining) }}</strong>
+                <small v-if="exRemaining > 0" class="d-block text-muted">added to customer due</small>
+              </div>
+            </div>
+          </div>
+
+          <div class="qs2-ret-foot">
+            <div>
+              <span class="text-muted small">{{ returnCount() }} returning · {{ returnPopup.exItems.length }} new</span>
+              <div class="qs2-ret-total" v-if="!returnPopup.exItems.length">Refund total: <strong>{{ currencySym }} {{ money(returnPopup.grand) }}</strong></div>
+            </div>
+            <div>
+              <!-- EXCHANGE mode: new items present -> process the whole swap in one atomic action. -->
+              <template v-if="returnPopup.exItems.length">
+                <button type="button" class="btn btn-outline-secondary mr-2" @click="$bvModal.hide('qs_return_popup')" :disabled="returnPopup.submitting">Cancel</button>
+                <button type="button" class="btn btn-primary" :disabled="returnPopup.submitting || !exValid" @click="submitExchange()">
+                  {{ returnPopup.submitting ? 'Processing…' : 'Process Exchange' }}
+                </button>
+              </template>
+              <!-- PURE RETURN: no new items -> the original return flow. -->
+              <template v-else-if="!returnPopup.confirm">
+                <button type="button" class="btn btn-outline-secondary mr-2" @click="$bvModal.hide('qs_return_popup')">Cancel</button>
+                <button type="button" class="btn btn-danger" :disabled="returnCount() === 0 || returnPopup.grand <= 0" @click="askConfirmReturn()">Return items</button>
+              </template>
+              <template v-else>
+                <span class="qs2-ret-confirm-q">Return {{ returnCount() }} item(s) for {{ currencySym }} {{ money(returnPopup.grand) }}? Stock goes back & the refund is recorded.</span>
+                <button type="button" class="btn btn-outline-secondary mr-2" @click="returnPopup.confirm = false" :disabled="returnPopup.submitting">No</button>
+                <button type="button" class="btn btn-danger" @click="submitReturn()" :disabled="returnPopup.submitting">
+                  {{ returnPopup.submitting ? 'Saving…' : 'Yes, return' }}
+                </button>
+              </template>
+            </div>
+          </div>
+        </div>
+      </div>
+    </b-modal>
+
+    <!-- Combined EXCHANGE RECEIPT: returned (−) + bought (+) + the money (pay / refund / remaining). -->
+    <b-modal id="qs_exchange_receipt" size="sm" title="Exchange Receipt" centered hide-footer @hidden="exReceipt.open = false">
+      <div ref="exReceiptBody" class="qs2-rcpt">
+        <h4>EXCHANGE RECEIPT</h4>
+        <div class="qs2-rcpt-meta">
+          <div v-if="exReceipt.saleRef">New sale: <strong>{{ exReceipt.saleRef }}</strong></div>
+          <div v-if="exReceipt.returnRef">Return: <strong>{{ exReceipt.returnRef }}</strong></div>
+          <div class="text-muted">{{ exReceipt.date }}</div>
+        </div>
+        <hr />
+        <table class="qs2-rcpt-tbl">
+          <tbody>
+            <template v-if="exReceipt.returned.length">
+              <tr><td colspan="3" class="qs2-rcpt-sec">Returned</td></tr>
+              <tr v-for="(r, i) in exReceipt.returned" :key="'r'+i">
+                <td>{{ r.name }}</td>
+                <td class="r">− {{ r.qty }}</td>
+                <td class="r minus">− {{ currencySym }} {{ money(r.amount) }}</td>
+              </tr>
+            </template>
+            <template v-if="exReceipt.bought.length">
+              <tr><td colspan="3" class="qs2-rcpt-sec">Bought</td></tr>
+              <tr v-for="(b, i) in exReceipt.bought" :key="'b'+i">
+                <td>{{ b.name }}</td>
+                <td class="r">+ {{ b.qty }}</td>
+                <td class="r">+ {{ currencySym }} {{ money(b.amount) }}</td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+        <hr />
+        <table class="qs2-rcpt-tbl">
+          <tbody>
+            <tr><td>Return credit</td><td class="r">− {{ currencySym }} {{ money(exReceipt.R) }}</td></tr>
+            <tr><td>New items</td><td class="r">+ {{ currencySym }} {{ money(exReceipt.N) }}</td></tr>
+            <tr class="net">
+              <td>{{ exReceipt.direction === 'collect' ? 'Customer pays' : (exReceipt.direction === 'refund' ? 'Refund to customer' : 'Even exchange') }}</td>
+              <td class="r">{{ currencySym }} {{ money(Math.abs(exReceipt.net)) }}</td>
+            </tr>
+            <tr v-if="exReceipt.direction === 'collect'"><td>Paid now ({{ exReceipt.method }})</td><td class="r">{{ currencySym }} {{ money(exReceipt.payNow) }}</td></tr>
+            <tr v-if="exReceipt.direction === 'collect' && exReceipt.remaining > 0" class="net"><td>Remaining (due)</td><td class="r">{{ currencySym }} {{ money(exReceipt.remaining) }}</td></tr>
+            <tr v-if="exReceipt.direction === 'refund'"><td>Refunded ({{ exReceipt.method }})</td><td class="r">{{ currencySym }} {{ money(exReceipt.refund) }}</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="text-center mt-3">
+        <button type="button" class="btn btn-outline-secondary mr-2" @click="$bvModal.hide('qs_exchange_receipt')">Close</button>
+        <button type="button" class="btn btn-primary" @click="printExchangeReceipt"><i class="i-Billing"></i> Print</button>
+      </div>
+    </b-modal>
+
+    <!-- Invoice print (thermal/A4 per the shop's paper size) — reuses the shared InvoicePOS component. -->
+    <b-modal id="qs_print_invoice" size="sm" scrollable title="Invoice" hide-footer centered>
+      <div v-if="printInv.loading" class="text-center py-4"><i class="i-Loading"></i> Loading…</div>
+      <div v-else>
+        <div class="qs2-print-bar">
+          <label class="mb-0 mr-2 small">Paper size</label>
+          <select v-model="printInv.paper" class="form-control form-control-sm qs2-print-paper">
+            <option value="A4">A4 (full page)</option>
+            <option value="80mm">80mm receipt</option>
+            <option value="58mm">58mm receipt</option>
+            <option value="55mm">55mm receipt</option>
+          </select>
+          <button type="button" class="btn btn-primary btn-sm ml-2" @click="printInvoiceNow()"><i class="i-Billing"></i> Print receipt</button>
+        </div>
+        <invoice-pos
+          :sale="invoicePosSale"
+          :details="(printInv.invoice_pos && printInv.invoice_pos.details) || []"
+          :currency="printInv.invoice_pos.symbol"
+          :company="invoiceCompany"
+          :paper="printInv.paper"
+          :fontSize="(printInv.pos_settings && printInv.pos_settings.print_font_size) || 'normal'"
+          :note="(printInv.pos_settings && printInv.pos_settings.note_customer) || ''"
+          :fbr-enabled="!!(printInv.pos_settings && printInv.pos_settings.fbr_enabled)"
+          :fbr-reg="(printInv.pos_settings && printInv.pos_settings.fbr_reg_number) || ''"
+          :fbr-verify-text="(printInv.pos_settings && printInv.pos_settings.fbr_verify_text) || ''"
+          :fbr-show-qr="!!(printInv.pos_settings && printInv.pos_settings.fbr_show_qr)"
+          :fbr-show-barcode="!!(printInv.pos_settings && printInv.pos_settings.fbr_show_barcode)"
+        />
       </div>
     </b-modal>
 
@@ -103,23 +413,26 @@
           <v-select class="qs2-cust-select" ref="customerSelect" v-model="sale.client_id" :reduce="o => o.value" @input="onCustomerChange"
             :options="clients.map(c => ({label:c.name, value:c.id}))" placeholder="Walk-in customer"/>
         </div>
-        <button type="button" class="qs2-add-cust-ico" @click="openNewCustomer" title="Add a new customer (Alt+N)"><i class="i-Add"></i></button>
         <div class="qs2-tb-field">
           <i class="i-Shop qs2-tb-ico"></i>
           <v-select class="qs2-wh-select" v-model="sale.warehouse_id" :reduce="o => o.value" @input="onWarehouseChange"
             :options="warehouses.map(w => ({label:w.name, value:w.id}))" placeholder="Warehouse"/>
         </div>
         <span class="qs2-tb-sep"></span>
-        <button v-for="(b, i) in bills" :key="b.id" type="button" class="qs-bill-pill"
-          :class="{ active: i === activeIndex }" @click="switchBill(i)">
-          <i class="i-Receipt-4 mr-1"></i>{{ b.label }}
-          <span class="qs-count">{{ b.details.length }}</span>
-          <i v-if="bills.length > 1" class="i-Close qs-x" @click.stop="askDiscardBill(i)" title="Discard bill"></i>
-        </button>
-        <button type="button" class="qs-bill-add" @click="newBill()"><i class="i-Add"></i></button>
-        <button type="button" class="qs-hold-btn qs2-hold-tb" :disabled="!details.length" @click="holdBill()">
-          <i class="i-Pause"></i> Hold <kbd class="qs-kbd">{{ shortcuts.hold_bill }}</kbd>
-        </button>
+        <!-- Multi-bill tabs / hold are hidden while EDITING an existing sale (a single bill). -->
+        <template v-if="!editMode">
+          <button v-for="(b, i) in bills" :key="b.id" type="button" class="qs-bill-pill"
+            :class="{ active: i === activeIndex }" @click="switchBill(i)">
+            <i class="i-Receipt-4 mr-1"></i>{{ b.label }}
+            <span class="qs-count">{{ b.details.length }}</span>
+            <i v-if="bills.length > 1" class="i-Close qs-x" @click.stop="askDiscardBill(i)" title="Discard bill"></i>
+          </button>
+          <button type="button" class="qs-bill-add" @click="newBill()"><i class="i-Add"></i></button>
+          <button type="button" class="qs-hold-btn qs2-hold-tb" :disabled="!details.length" @click="holdBill()">
+            <i class="i-Pause"></i> Hold <kbd class="qs-kbd">{{ shortcuts.hold_bill }}</kbd>
+          </button>
+        </template>
+        <span v-else class="qs2-edit-badge"><i class="i-Pen-2 mr-1"></i>Editing invoice #{{ editRef || editId }}</span>
       </div>
 
       <!-- Add-customer popup: create a customer inline without leaving the sale. -->
@@ -344,15 +657,19 @@
       <!-- ⑦ Totals bar -->
       <div class="qs2-totalsbar">
         <div class="qs2-adjust">
-          <label>Tax %<input type="number" min="0" v-model.number="sale.tax_rate" @input="CaclulTotal()"/></label>
+          <label>Tax
+            <span class="qs2-disc-row">
+              <input type="number" min="0" v-model.number="sale.tax_rate" @input="sale.tax_type='percent'; CaclulTotal(); rememberAdjust()"/>
+              <span class="qs2-unit-btn qs2-unit-static" title="Tax is entered as a percentage">%</span>
+            </span>
+          </label>
           <label>Discount
             <span class="qs2-disc-row">
-              <input type="number" min="0" max="100" v-model.number="sale.discount" @input="CaclulTotal()"/>
-              <span class="qs2-pct-suffix">%</span>
+              <input type="number" min="0" v-model.number="sale.discount" @input="sale.discount_type='percent'; CaclulTotal(); rememberAdjust()"/>
+              <span class="qs2-unit-btn qs2-unit-static" title="Discount is entered as a percentage">%</span>
             </span>
-            <small class="qs2-disc-cap">= {{ currencySym }} {{ money(discountShown || 0) }} total</small>
           </label>
-          <label>Shipping<input type="number" min="0" v-model.number="sale.shipping" @input="CaclulTotal()"/></label>
+          <label>Shipping<input type="number" min="0" v-model.number="sale.shipping" @input="CaclulTotal(); rememberAdjust()"/></label>
         </div>
         <div class="qs2-breakdown">
           <div><span>Subtotal</span><span>{{ money(total) }}</span></div>
@@ -366,8 +683,20 @@
         </div>
       </div>
 
+      <!-- ⑧a EDIT action bar — shown instead of the payment panel while editing an existing sale.
+           Payments are not re-taken here; the server just recomputes paid/due against the new total. -->
+      <div v-if="editMode" class="qs2-editbar">
+        <span class="qs2-edit-note">Editing invoice #{{ editRef || editId }} — payments stay as they are; the due updates to match the new total.</span>
+        <div class="qs2-edit-actions">
+          <button type="button" class="qs2-edit-cancel" @click="cancelEdit">Cancel</button>
+          <button type="button" class="qs2-edit-save" :disabled="updating || !details.length" @click="updateSale">
+            {{ updating ? 'Updating…' : 'Update Sale' }}
+          </button>
+        </div>
+      </div>
+
       <!-- ⑧ Payment (inline) -->
-      <div class="qs2-payment" :class="{ 'is-active': payOpen }">
+      <div v-if="!editMode" class="qs2-payment" :class="{ 'is-active': payOpen }">
         <div class="qs2-pay-head">PAYMENT</div>
         <div v-if="!isOnline" class="qs-offline-banner"><i class="i-Wifi"></i> Offline — saved on device, uploads when back online.</div>
         <b-form @submit.prevent="Submit_Payment" class="qs2-pay-row">
@@ -388,8 +717,25 @@
               <option v-for="m in paymentMethods" :key="m" :value="m">{{ methodLabel(m) }}</option>
             </select>
           </div>
+          <!-- Payment-proof photo(s) queued for THIS bill — sent from the paired phone, or attached
+               below. Preview right here in the payment area; click to open full size, × to drop. -->
+          <div v-if="proofThumbs.length || mobileProofUrl" class="qs2-pay-field qs2-pay-proof-field">
+            <label>Payment Proof</label>
+            <div class="qs2-pay-proof-strip">
+              <!-- Proof the phone attached to this loaded mobile sale (read-only; auto-saved on Complete Sale). -->
+              <span v-if="mobileProofUrl" class="qs2-pay-proof-thumb" title="From the phone sale — saved automatically">
+                <a :href="mobileProofUrl" target="_blank" rel="noopener"><img :src="mobileProofUrl" alt="phone payment proof" /></a>
+              </span>
+              <span v-for="(t, i) in proofThumbs" :key="i" class="qs2-pay-proof-thumb">
+                <a :href="t.url" target="_blank" rel="noopener" title="Open full size"><img :src="t.url" alt="payment proof" /></a>
+                <button type="button" class="qs2-pay-proof-x" @click="removeProof(i)" title="Remove this proof">&times;</button>
+              </span>
+            </div>
+          </div>
           <button type="submit" ref="payBtn" class="qs2-pay-btn" :class="{ 'qs2-pay-credit-btn': isCredit }" :disabled="paymentProcessing || !details.length || (payShort && !canCredit)">
-            <template v-if="isCredit">CREDIT • PAY {{ currencySym }} {{ money(creditPaidNow) }}, DUE {{ currencySym }} {{ money(creditDue) }}</template>
+            <template v-if="isMobileSaleBill && isCredit">COMPLETE SALE • CREDIT {{ currencySym }} {{ money(creditPaidNow) }}, DUE {{ currencySym }} {{ money(creditDue) }}</template>
+            <template v-else-if="isMobileSaleBill">COMPLETE SALE • {{ currencySym }} {{ money(GrandTotal) }}</template>
+            <template v-else-if="isCredit">CREDIT • PAY {{ currencySym }} {{ money(creditPaidNow) }}, DUE {{ currencySym }} {{ money(creditDue) }}</template>
             <template v-else>PAY {{ currencySym }} {{ money(GrandTotal) }}</template>
             <kbd class="qs-kbd qs-kbd-on-dark">{{ shortcuts.payment }}</kbd>
           </button>
@@ -416,7 +762,7 @@
         <camera-capture ref="cam" modal-id="qs_cam" @captured="onCameraCapture" />
         <!-- AI Previous-Bill Scanner: photograph an old bill → review matched products → add to cart. -->
         <bill-scanner ref="billScanner" :products="products_pos" mode="sale"
-          :currency-sym="currencySym" @confirm="onBillScanned" />
+          :currency-sym="currencySym" @confirm="onBillScanned" @closed="billScanOpen = false" />
         <!-- Pay by QR (manual confirm): the customer scans the shop's QR & pays from their own
              app, the cashier clicks "Payment received" to complete. Shows whenever "Pay by QR"
              is enabled in Settings → POS Settings. In the modal every method (Easypaisa /
@@ -434,11 +780,11 @@
             <span class="qs2-wholesale-txt">Sell at Wholesale Rate</span>
             <span class="qs2-wholesale-state">{{ wholesaleOn ? 'ON' : 'OFF' }}</span>
           </label>
-          <!-- Appears after a sale completes: download the invoice PDF (runtime, no server storage)
-               then send the customer a WhatsApp message and attach the downloaded file. -->
-          <button v-if="lastSale" type="button" class="qs2-wa-dl" @click="downloadLastPdf"
-                  title="Download this sale's invoice PDF (then attach it in WhatsApp)">
-            <i class="i-Download"></i> Download PDF
+          <!-- Appears after a sale completes: open the invoice preview (view on screen, download,
+               send to a typed WhatsApp number, or discard the server-stored copy). -->
+          <button v-if="lastSale" type="button" class="qs2-wa-dl" @click="openInvoicePdf"
+                  title="View this sale's invoice — preview, download, send on WhatsApp, or discard">
+            <i class="fa fa-file-pdf-o"></i> View invoice
           </button>
           <!-- Appears after a sale that had a payment-proof photo: download the proof so the
                cashier can send it to the customer (e.g. attach it in WhatsApp). -->
@@ -469,7 +815,7 @@
             <input ref="invPhone" class="qs-input" v-model="sale.customer_phone"
               @keydown.enter.prevent="focusInvoiceField('invAddress')"
               @keydown.esc.prevent="closeInvoiceDetails()" placeholder="Enter phone"/></div>
-          <div class="qs-field qs-wide"><span class="qs-label">Address</span>
+          <div class="qs-field"><span class="qs-label">Address</span>
             <input ref="invAddress" class="qs-input" v-model="sale.customer_address"
               @keydown.enter.prevent="focusInvoiceField('invNote')"
               @keydown.esc.prevent="closeInvoiceDetails()" placeholder="Enter address"/></div>
@@ -477,6 +823,15 @@
             <input ref="invNote" class="qs-input" v-model="sale.note"
               @keydown.enter.prevent="noteEnter()"
               @keydown.esc.prevent="closeInvoiceDetails()" placeholder="Note (prints on invoice)"/></div>
+          <!-- Save the typed name/phone/address as a REAL customer when the sale is taken. When
+               ticked, Name + Phone are required (a permanent customer needs both). -->
+          <div class="qs-field qs-wide qs-savecust">
+            <label class="qs-savecust-lbl">
+              <input type="checkbox" v-model="sale.save_customer" />
+              <span>Save as a new customer</span>
+              <small v-if="sale.save_customer" class="qs-savecust-hint">— Name &amp; Phone required</small>
+            </label>
+          </div>
       </div>
     </div>
 
@@ -590,6 +945,52 @@
       </template>
     </b-modal>
 
+    <!-- After-sale invoice PDF: preview on screen, download, send the invoice to a TYPED WhatsApp
+         number, share the real file (where supported), or discard the server-stored copy. -->
+    <b-modal id="qs_invoice_pdf" size="lg" title="Invoice PDF" centered hide-footer
+             @hidden="onInvoicePdfHidden">
+      <div v-if="invoicePdf.loading" class="text-center py-4">Preparing invoice…</div>
+      <div v-else>
+        <iframe v-if="invoicePdf.url" :src="invoicePdf.url" title="Invoice preview"
+                style="width:100%;height:58vh;border:1px solid #e3e7ea;border-radius:8px;background:#fff;"></iframe>
+        <div v-else class="text-danger py-3">Could not load the invoice PDF.</div>
+
+        <!-- Send the invoice to a number the cashier types -->
+        <div v-if="$featureOn('whatsapp_invoice')" style="margin-top:14px;">
+          <span class="qs-label">Send to WhatsApp number</span>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:4px;">
+            <input class="qs-input" style="max-width:220px;" v-model="invoicePdf.phone" inputmode="tel"
+                   placeholder="e.g. 03001234567" @keydown.enter.prevent="sendInvoiceWhatsAppNumber" />
+            <button type="button" class="qs2-wa-send" @click="sendInvoiceWhatsAppNumber">
+              <i class="fa fa-whatsapp"></i> Send on WhatsApp
+            </button>
+          </div>
+          <small class="text-muted">Opens the WhatsApp chat with the invoice message. Attach the downloaded PDF, or tap “Share file”.</small>
+        </div>
+
+        <!-- Actions -->
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:16px;">
+          <button type="button" class="btn btn-outline-secondary btn-sm" @click="downloadInvoicePdf">
+            <i class="i-Download"></i> Download
+          </button>
+          <button v-if="invoicePdf.canShare" type="button" class="btn btn-outline-primary btn-sm" @click="shareInvoicePdf">
+            <i class="fa fa-share-alt"></i> Share file
+          </button>
+          <span style="flex:1 1 auto;"></span>
+          <template v-if="!invoicePdf.confirmDiscard">
+            <button type="button" class="btn btn-outline-danger btn-sm" @click="invoicePdf.confirmDiscard = true">
+              <i class="fa fa-trash"></i> Discard
+            </button>
+          </template>
+          <template v-else>
+            <span class="text-muted" style="font-size:13px;">Delete the saved copy?</span>
+            <button type="button" class="btn btn-danger btn-sm" @click="discardInvoicePdf">Yes, delete</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" @click="invoicePdf.confirmDiscard = false">No</button>
+          </template>
+        </div>
+      </div>
+    </b-modal>
+
   </div>
 </template>
 
@@ -607,16 +1008,30 @@ import * as numberPool from "../../../../offline/numberPool";
 import { openWhatsApp } from "../../../../utils/whatsapp";
 import CameraCapture from "../credit/CameraCapture.vue";
 import BillScanner from "../../../../components/BillScanner.vue";
+import InvoicePos from "./InvoicePOS.vue";
 
 const STORAGE_KEY = "quick_sale_bills_v1";
 
 export default {
   metaInfo: { title: "Sale" },
-  components: { CameraCapture, BillScanner },
+  components: { CameraCapture, BillScanner, "invoice-pos": InvoicePos },
   data() {
     return {
       bills: [],
       activeIndex: 0,
+      mobileSalePending: 0,   // phone "Sell here" sales waiting for cashier approval (feature-gated)
+      mobileSales: { list: [], busy: false },   // pending mobile sales shown in the "load into cart" popup
+      billScanOpen: false,    // a Bill Scanner review modal is open (manual or pushed from the phone)
+      // EDIT MODE: when Quick Sale is opened with ?edit=<id>, it loads that existing sale into a
+      // single bill and the primary action becomes "Update Sale" (PUT sales/{id}) instead of a
+      // new POS sale. editRef holds the invoice number for the header badge.
+      editId: null,
+      editRef: "",
+      updating: false,
+      // Sticky order-level adjustments: Tax / Discount / Shipping (and their %/PKR modes)
+      // carry over to every NEW bill so they stay constant across many bills. Still fully
+      // editable per bill — changing them on any bill updates these defaults (rememberAdjust).
+      adjustDefaults: { tax_rate: 0, tax_type: "percent", discount: 0, discount_type: "percent", shipping: 0 },
       clients: [],
       // Inline "add customer" popup.
       newCustomer: { name: "", phone: "", email: "", adresse: "", customer_type: "retail" },
@@ -624,9 +1039,12 @@ export default {
       confirmIdx: 0,   // discard-confirm selection: 0 = Discard, 1 = Keep editing
       newCustOpen: false,   // add-customer popup open (page shortcuts dismiss it)
       confirmOpen: false,   // discard-confirm popup open
-      proofFiles: [],       // proof images picked at checkout for a credit sale (uploaded after save)
+      proofFiles: [],       // proof images for the ACTIVE bill (picked here or pushed from the phone) — uploaded after save
+      billProofs: {},       // bill.id → File[] : proofs held for NON-active bills so each bill keeps its own (not persisted — File objects)
       lastSale: null,       // { id } of the just-completed sale — enables the Send-via-WhatsApp button
       lastSaleHadProof: false, // true when the just-completed sale had a payment-proof photo (shows "Download proof")
+      // "View invoice" preview modal: stored-copy preview + download/share + send-to-typed-number + discard.
+      invoicePdf: { open: false, loading: false, url: null, file: null, canShare: false, phone: "", message: "", confirmDiscard: false },
       clearIdx: 0,          // clear-cart confirm selection: 0 = Clear, 1 = Cancel
       clearConfirmOpen: false,  // clear-cart confirm popup open
       discardIdx: 0,            // discard-bill confirm selection: 0 = Discard, 1 = Cancel
@@ -680,6 +1098,7 @@ export default {
         focus_customer_name: "CTRL+X", focus_phone: "ALT+P", focus_address: "ALT+A", focus_note: "ALT+S",
         new_customer: "ALT+N", focus_method: "CTRL+M",
         clear_cart: "ALT+C", discard_bill: "ALT+W", send_whatsapp: "ALT+I",
+        return_sale: "CTRL+ALT+R",
       },
       keyToAction: {},   // reverse lookup, rebuilt whenever `shortcuts` changes
       payOpen: false,    // whether the payment modal is open (affects confirm/cancel)
@@ -698,11 +1117,60 @@ export default {
       posPay: { enabled: 0, easypaisa: "", jazzcash: "", bank: "", raast: "", default_method: "easypaisa",
                 easypaisa_img: "", jazzcash_img: "", bank_img: "", raast_img: "" },
       payqrMethod: "",         // method currently shown in the Pay-by-QR modal
+      // Sales popup (Alt+R): search/filter any sale → Print / Return / Ignore.
+      salesLookup: {
+        open: false, loading: false, rows: [], total: 0,
+        search: "", date: "", payment: "", page: 1, limit: 10, timer: null,
+      },
+      // Inline return popup (2nd popup): set per-item return qty → submit a real return,
+      // OR add replacement/new items to turn it into a one-screen EXCHANGE (pos/exchange).
+      returnPopup: {
+        open: false, loading: false, submitting: false, confirm: false,
+        saleId: null, saleRef: "", details: [], sale_return: {}, grand: 0,
+        // Exchange state: new items being sold back + the net settlement method/account.
+        exItems: [], exSearch: "", exResults: [], exHighlight: -1, exMethod: "cash", exAccount: "",
+        exPayNow: null,   // amount the customer pays now toward a positive net (null = full net)
+        allowClose: false, // set true after a confirmed discard or a successful submit (skips the guard)
+      },
+      // Combined exchange receipt (shown after a successful exchange): returned (−) + bought (+) + money.
+      exReceipt: { open: false, ref: "", date: "", returned: [], bought: [], R: 0, N: 0, net: 0, direction: "none", payNow: 0, remaining: 0, refund: 0, method: "cash" },
+      // Thermal/A4 invoice print popup (reuses the shared InvoicePOS component).
+      // `paper` lets the cashier pick the size right here (defaults to the shop's setting).
+      printInv: { loading: false, invoice_pos: {}, pos_settings: {}, paper: "A4" },
+      allowNegativeStock: false,   // shop setting: sell past available stock (stock may go negative)
     };
   },
   computed: {
     details() { return this.bills.length ? this.bills[this.activeIndex].details : []; },
     sale() { return this.bills.length ? this.bills[this.activeIndex].sale : {}; },
+    // ---- Exchange (return popup) totals ----
+    // N = value of the new items; Net = N − R (R = returnPopup.grand). >0 collect, <0 refund.
+    exNewTotal() {
+      return parseFloat((this.returnPopup.exItems.reduce((s, it) => s + this.exLineTotal(it), 0)).toFixed(2));
+    },
+    exNet() {
+      return parseFloat((this.exNewTotal - (parseFloat(this.returnPopup.grand) || 0)).toFixed(2));
+    },
+    // Valid to process: at least one new item, every new line qty > 0, and something is actually
+    // moving (items returned and/or sold). A pure even-swap with no returns is still allowed.
+    exValid() {
+      if (!this.returnPopup.exItems.length) return false;
+      return this.returnPopup.exItems.every(it => (parseFloat(it.quantity) || 0) > 0);
+    },
+    // For a positive net (customer owes): how much they pay NOW. Blank = the full net. Clamped 0..net.
+    exPayNowVal() {
+      const net = this.exNet;
+      if (net <= 0) return 0;
+      const v = this.returnPopup.exPayNow;
+      if (v === null || v === "" || isNaN(parseFloat(v))) return net;
+      return Math.max(0, Math.min(parseFloat(v), net));
+    },
+    // Remaining the customer still owes after paying now (goes onto their account as a due).
+    exRemaining() {
+      return this.exNet > 0 ? parseFloat((this.exNet - this.exPayNowVal).toFixed(2)) : 0;
+    },
+    // TRUE when this screen is editing an existing sale (opened with ?edit=<id>).
+    editMode() { return !!this.editId; },
     itemCount() { return this.details.reduce((n, d) => n + (parseFloat(d.quantity) || 0), 0); },
     // TRUE when the cashier has typed an Amount Received that is LESS than the total
     // due. An EMPTY field means "pay exact" (matches Submit_Payment's `received || Grand`),
@@ -724,6 +1192,10 @@ export default {
       return this.$featureOn('credit_sale')
         && !!this.sale.client_id && String(this.sale.client_id) !== String(this.defaultClient);
     },
+    // The bill currently shown in the cart.
+    activeBill() { return this.bills[this.activeIndex] || null; },
+    // TRUE when this bill was loaded from a phone "Sell here" sale → the PAY button reads "Complete Sale".
+    isMobileSaleBill() { return !!(this.activeBill && this.activeBill._mobileSaleId); },
     // TRUE when this sale will complete on credit: the cashier typed less than the total
     // AND a creditable customer is selected. Drives the Due display and the PAY button.
     isCredit() { return this.payShort && this.canCredit; },
@@ -789,12 +1261,37 @@ export default {
     showProofPicker() {
       return !!this.details.length && (this.isCredit || this.proofMethod);
     },
+    // Preview thumbnails of the proof photos queued for the ACTIVE bill. One object-URL per File,
+    // cached on a non-reactive Map so re-renders don't leak (URLs released when the sale completes).
+    proofThumbs() {
+      if (!this._proofUrls) this._proofUrls = new Map();
+      return (this.proofFiles || []).map((f) => {
+        if (!this._proofUrls.has(f)) {
+          try { this._proofUrls.set(f, URL.createObjectURL(f)); } catch (e) { this._proofUrls.set(f, ""); }
+        }
+        return { file: f, url: this._proofUrls.get(f) };
+      });
+    },
+    // Proof photo the phone attached to a LOADED mobile sale (read-only; auto-saved on completion).
+    mobileProofUrl() { return (this.activeBill && this.activeBill._mobileProofUrl) || ""; },
     // Bumped when queued offline sales finish uploading (see offline store).
     offlineSyncCompletedAt() { return this.$store.getters["offline/offlineSyncCompletedAt"]; },
     // Bumped when the server REFUSES queued offline sales (offline disabled for company).
     offlineSyncRejectedAt() { return this.$store.getters["offline/offlineSyncRejectedAt"]; },
     // Currency symbol for the header/totals (falls back to blank if not set on the user).
     currencySym() { const u = this.$store.getters.currentUser; return (u && u.currency) ? u.currency : ""; },
+    // --- Invoice print (map sales_print_invoice payload → the shared InvoicePOS component props) ---
+    invoicePosSale() {
+      const s = (this.printInv.invoice_pos && this.printInv.invoice_pos.sale) ? this.printInv.invoice_pos.sale : {};
+      return Object.assign({}, s, {
+        TaxNet: (s.taxe !== undefined && s.taxe !== null) ? s.taxe : (s.TaxNet || 0),
+        due: Math.max(0, (parseFloat(s.GrandTotal) || 0) - (parseFloat(s.paid_amount) || 0)),
+      });
+    },
+    invoiceCompany() {
+      const st = (this.printInv.invoice_pos && this.printInv.invoice_pos.setting) ? this.printInv.invoice_pos.setting : {};
+      return { name: st.CompanyName || "", address: st.CompanyAdress || "", phone: st.CompanyPhone || "", logo: st.logo || "", subtitle: st.footer || "" };
+    },
     // Invoice # shown in the header. The real Ref is assigned by the server on save, so this
     // is a friendly placeholder (kept non-consuming so it never eats a pooled number).
     invoicePreview() { return this.isOnline ? "Auto (on save)" : "Offline #"; },
@@ -890,19 +1387,196 @@ export default {
   methods: {
     // ---------- bills (hold / multi-bill) ----------
     emptyBill(label) {
+      // Seed the order-level adjustments from the sticky defaults so a new bill keeps the
+      // same Tax / Discount / Shipping (and their %/PKR modes) as the last one used.
+      const a = this.adjustDefaults || {};
       return {
         id: Date.now() + "_" + Math.floor(Math.random() * 1e6),
         label: label || ("Bill " + (this.bills.length + 1)),
         details: [],
-        sale: { warehouse_id: this.defaultWarehouse, client_id: this.defaultClient, tax_rate: 0, discount: 0, discount_type: "percent", shipping: 0, notes: "", TaxNet: 0,
-                customer_name: "", customer_phone: "", customer_address: "", note: "", wholesale: false },
+        sale: { warehouse_id: this.defaultWarehouse, client_id: this.defaultClient,
+                tax_rate: a.tax_rate || 0, tax_type: "percent",      // Tax is percentage-only (no PKR toggle)
+                discount: a.discount || 0, discount_type: "percent", // Discount is percentage-only (no PKR toggle)
+                shipping: a.shipping || 0, notes: "", TaxNet: 0,
+                customer_name: "", customer_phone: "", customer_address: "", note: "", wholesale: false,
+                save_customer: false, _customer_saved: false },
       };
     },
-    newBill() { this.bills.push(this.emptyBill()); this.switchBill(this.bills.length - 1); },
-    holdBill() { this.newBill(); this.makeToast("info", "Bill held. Started a new bill.", "Hold"); },
+    // Snapshot the active bill's Tax / Discount / Shipping (+ modes) as the sticky defaults
+    // for future bills. Called whenever the cashier edits those fields or flips a %/PKR toggle.
+    rememberAdjust() {
+      const s = this.sale || {};
+      this.adjustDefaults = {
+        tax_rate: parseFloat(s.tax_rate) || 0,
+        tax_type: s.tax_type === "amount" ? "amount" : "percent",
+        discount: parseFloat(s.discount) || 0,
+        discount_type: s.discount_type === "amount" ? "amount" : "percent",
+        shipping: parseFloat(s.shipping) || 0,
+      };
+      this.persist();
+    },
+    newBill() { if (this.editMode) return; this.bills.push(this.emptyBill()); this.switchBill(this.bills.length - 1); },
+    holdBill() { if (this.editMode) return; this.newBill(); this.makeToast("info", "Bill held. Started a new bill.", "Hold"); },
+
+    // ---------- EDIT an existing sale (opened with ?edit=<id>) ----------
+    // Load the sale via the SAME endpoint the old Edit Sale screen uses, and map it into the
+    // single Quick Sale bill: order-level tax/discount/shipping (with the %/PKR mode derived),
+    // the customer, and each line (price, qty, per-line discount, tax). Saving later goes through
+    // the proven PUT sales/{id} update path (reverses old stock → applies new, keeps the invoice).
+    async loadForEdit(id) {
+      if (!this.isOnline) {
+        this.makeToast("warning", "Editing a sale needs an internet connection.", "Offline");
+        this.$router.push({ name: "index_sales" });
+        return;
+      }
+      this.editId = id;
+      try {
+        const res = await axios.get("sales/" + id + "/edit");
+        const d = res.data || {};
+        const so = d.sale || {};
+        this.editRef = so.Ref || id;
+        if (Array.isArray(d.clients) && d.clients.length) this.clients = d.clients;
+        const bill = this.bills[this.activeIndex];
+        const s = bill.sale;
+        s.client_id = so.client_id;
+        s.warehouse_id = so.warehouse_id;
+        s.date = so.date;
+        s.statut = so.statut || "completed";
+        s.notes = so.notes || "";
+        s.customer_name = so.customer_name || "";
+        s.customer_phone = so.customer_phone || "";
+        s.customer_address = so.customer_address || "";
+        s.note = so.note || "";
+        s.is_public = !!Number(so.is_public);
+        s.shipping = parseFloat(so.shipping) || 0;
+        // Order-level TAX: a stored tax_rate (%) → percent mode; otherwise a fixed TaxNet → amount.
+        const taxRate = parseFloat(so.tax_rate) || 0;
+        const taxNet  = parseFloat(so.TaxNet) || 0;
+        if (taxRate > 0) { s.tax_type = "percent"; s.tax_rate = taxRate; }
+        else if (taxNet > 0) { s.tax_type = "amount"; s.tax_rate = taxNet; }
+        else { s.tax_type = "percent"; s.tax_rate = 0; }
+        // Order-level DISCOUNT: a stored discount_percentage → percent; otherwise a fixed discount.
+        const discPct = parseFloat(so.discount_percentage) || 0;
+        const discAmt = parseFloat(so.discount) || 0;
+        if (discPct > 0) { s.discount_type = "percent"; s.discount = discPct; }
+        else if (discAmt > 0) { s.discount_type = "amount"; s.discount = discAmt; }
+        else { s.discount_type = "percent"; s.discount = 0; }
+        // Lines. `orig_id` is the existing SaleDetail row id — the update path uses it to know
+        // which rows to UPDATE vs CREATE (and any original line absent here is deleted + restocked).
+        bill.details = (d.details || []).map((row, i) => {
+          const method = String(row.discount_Method);
+          const line = {
+            detail_id: i + 1,
+            orig_id: row.id || null,
+            product_id: row.product_id,
+            product_variant_id: row.product_variant_id || null,
+            product_type: row.product_type,
+            name: row.name,
+            code: row.code,
+            Unit_price: parseFloat(row.Unit_price) || 0,
+            Net_price: parseFloat(row.Net_price) || 0,
+            taxe: parseFloat(row.taxe) || 0,
+            tax_method: row.tax_method,
+            tax_percent: parseFloat(row.tax_percent) || 0,
+            quantity: parseFloat(row.quantity) || 0,
+            // Allow editing the qty up to what's physically available PLUS what this sale already
+            // held (the update reverses the old qty first), so the existing quantity is never blocked.
+            current: (parseFloat(row.stock) || 0) + (parseFloat(row.quantity) || 0),
+            discount: parseFloat(row.discount) || 0,
+            discount_Method: method === "2" ? "2" : "1",
+            discount_mode: method === "2" ? "per_piece" : "percent",
+            discount_input: method === "2" ? 0 : (parseFloat(row.discount) || 0),
+            discount_flat_input: method === "2" ? (parseFloat(row.discount) || 0) : 0,
+            DiscountNet: parseFloat(row.DiscountNet) || 0,
+            keep_stock: false,
+            sale_unit_id: row.sale_unit_id || null,
+            unitSale: row.unitSale || "",
+            is_imei: row.is_imei,
+            imei_number: row.imei_number || "",
+            description_of_work: row.description_of_work || "",
+          };
+          return line;
+        });
+        // Recompute each line's display totals from the loaded fields, then the order totals.
+        bill.details.forEach(l => this.recalcLine(l));
+        this.CaclulTotal();
+      } catch (e) {
+        this.makeToast("danger", "Could not load this sale for editing.", "Failed");
+        this.$router.push({ name: "index_sales" });
+      }
+    },
+    // Save the edited sale through the existing update path (PUT sales/{id}). Payments are left
+    // untouched — the server only recomputes paid/unpaid against the new total.
+    updateSale() {
+      if (!this.editId) return;
+      if (!this.isOnline) { this.makeToast("warning", "Saving an edit needs an internet connection.", "Offline"); return; }
+      if (!this.details.length) { this.makeToast("warning", "Add at least one product.", "Required"); return; }
+      this.CaclulTotal();
+      const s = this.sale;
+      const payload = {
+        id: this.editId,
+        date: s.date,
+        client_id: s.client_id,
+        warehouse_id: s.warehouse_id,
+        statut: s.statut || "completed",
+        notes: s.notes || "",
+        customer_name: s.customer_name || "",
+        customer_address: s.customer_address || "",
+        customer_phone: s.customer_phone || "",
+        note: s.note || "",
+        is_public: s.is_public ? 1 : 0,
+        // Order tax: percent → tax_rate; fixed → tax_rate 0 with the amount carried in TaxNet.
+        tax_rate: s.tax_type === "amount" ? 0 : (parseFloat(s.tax_rate) || 0),
+        TaxNet: parseFloat(s.TaxNet) || 0,
+        // Order discount: percent in discount_percentage, fixed in discount (never both).
+        discount: s.discount_type === "amount" ? (parseFloat(s.discount) || 0) : 0,
+        discount_percentage: s.discount_type === "percent" ? Math.min(100, Math.max(0, parseFloat(s.discount) || 0)) : 0,
+        shipping: parseFloat(s.shipping) || 0,
+        GrandTotal: this.GrandTotal,
+        details: this.details.map(dd => {
+          const flat = parseFloat(dd.discount_flat_input) || 0;
+          const pct  = parseFloat(dd.discount_input) || 0;
+          return {
+            id: dd.orig_id || null,
+            product_id: dd.product_id,
+            product_variant_id: dd.product_variant_id || null,
+            quantity: parseFloat(dd.quantity) || 0,
+            Unit_price: parseFloat(dd.Unit_price) || 0,
+            tax_percent: parseFloat(dd.tax_percent) || 0,
+            tax_method: dd.tax_method,
+            discount: flat > 0 ? flat : pct,
+            discount_Method: flat > 0 ? "2" : "1",
+            subtotal: parseFloat(dd.subtotal) || 0,
+            sale_unit_id: dd.sale_unit_id || null,
+            imei_number: dd.imei_number || "",
+            description_of_work: dd.description_of_work || "",
+          };
+        }),
+      };
+      this.updating = true;
+      axios.put("sales/" + this.editId, payload)
+        .then(() => {
+          this.updating = false;
+          this.makeToast("success", "Invoice #" + (this.editRef || this.editId) + " updated.", "Updated");
+          this.$router.push({ name: "index_sales" });
+        })
+        .catch((err) => {
+          this.updating = false;
+          const msg = (err && err.response && err.response.data && err.response.data.message) ? err.response.data.message : "Could not update the sale.";
+          this.makeToast("danger", msg, "Failed");
+        });
+    },
+    // Leave edit mode without saving → back to the sales list.
+    cancelEdit() { this.$router.push({ name: "index_sales" }); },
     switchBill(i) {
       if (i < 0 || i >= this.bills.length) return;
+      // Park the current bill's proof photos under its id, then load the target bill's own — so a
+      // proof the phone sent for one bill stays with THAT bill instead of leaking across tabs.
+      const prev = this.bills[this.activeIndex];
+      if (prev) this.$set(this.billProofs, prev.id, this.proofFiles);
       this.activeIndex = i;
+      const nb = this.bills[i];
+      this.proofFiles = (nb && this.billProofs[nb.id]) ? this.billProofs[nb.id] : [];
       this.wholesalePayChecked = false;   // different bill → re-check its items' wholesale rates at pay
       this.loadProducts();
       this.CaclulTotal();
@@ -913,11 +1587,26 @@ export default {
     },
     removeBill(i) {
       if (this.bills.length === 1) { this.clearCart(); return; }
+      const gone = this.bills[i];
+      if (gone) this.$delete(this.billProofs, gone.id);   // discard its parked proof photos too
+      const removingActive = (i === this.activeIndex);
       this.bills.splice(i, 1);
       if (this.activeIndex >= this.bills.length) this.activeIndex = this.bills.length - 1;
+      // If we discarded the ACTIVE bill, its proofFiles belong to the gone bill — start the next
+      // one clean (switchBill below would otherwise park them under the wrong bill's id).
+      if (removingActive) this.proofFiles = [];
       this.switchBill(this.activeIndex);
     },
-    clearCart() { this.bills[this.activeIndex].details = []; this.selectedDetailId = null; this.CaclulTotal(); },
+    clearCart() {
+      this.bills[this.activeIndex].details = [];
+      this.selectedDetailId = null;
+      // Drop any queued payment-proof photos too — a proof belongs to the bill it was captured for,
+      // so it must never carry over to the next payment.
+      this.proofFiles = [];
+      const b = this.bills[this.activeIndex];
+      if (b) this.$delete(this.billProofs, b.id);
+      this.CaclulTotal();
+    },
     // Ctrl+X: clear EVERYTHING for the current bill — cart items AND the entered
     // Invoice Details (Name/Phone/Address/Note) plus tax/discount/shipping.
     // Keeps the warehouse + customer defaults so the next sale can start straight away.
@@ -925,7 +1614,8 @@ export default {
       this.clearCart();
       const s = this.sale;
       s.customer_name = ""; s.customer_phone = ""; s.customer_address = ""; s.note = "";
-      s.tax_rate = 0; s.discount = 0; s.shipping = 0; s.notes = "";
+      s.save_customer = false; s._customer_saved = false;
+      s.tax_rate = 0; s.tax_type = "percent"; s.discount = 0; s.discount_type = "percent"; s.shipping = 0; s.notes = "";
       this.CaclulTotal();
     },
     // SECURITY: the persisted cart MUST be scoped to the current user + company, else a
@@ -961,15 +1651,29 @@ export default {
       return STORAGE_KEY + "::" + co + "::" + uid;
     },
     persist() {
+      // While editing an existing sale we work on a single throwaway bill — never write it into
+      // the cashier's held-bills cache (that would overwrite their pending bills with the edit).
+      if (this.editMode) return;
       const key = this.scopedStorageKey();
       if (!key) return;
-      try { localStorage.setItem(key, JSON.stringify({ bills: this.bills, activeIndex: this.activeIndex })); } catch (e) {}
+      try { localStorage.setItem(key, JSON.stringify({ bills: this.bills, activeIndex: this.activeIndex, adjustDefaults: this.adjustDefaults })); } catch (e) {}
     },
     restore() {
       const key = this.scopedStorageKey();
       if (!key) return false;
       try {
         const raw = JSON.parse(localStorage.getItem(key));
+        if (raw && raw.adjustDefaults) {
+          // Restore the sticky Tax / Discount / Shipping defaults even if there are no held bills.
+          const a = raw.adjustDefaults;
+          this.adjustDefaults = {
+            tax_rate: parseFloat(a.tax_rate) || 0,
+            tax_type: a.tax_type === "amount" ? "amount" : "percent",
+            discount: parseFloat(a.discount) || 0,
+            discount_type: a.discount_type === "amount" ? "amount" : "percent",
+            shipping: parseFloat(a.shipping) || 0,
+          };
+        }
         if (raw && Array.isArray(raw.bills) && raw.bills.length) {
           this.bills = raw.bills;
           this.activeIndex = Math.min(raw.activeIndex || 0, raw.bills.length - 1);
@@ -998,6 +1702,8 @@ export default {
       this.defaultWarehouse = d.defaultWarehouse;
       this.defaultClient = d.defaultClient;
       if (d.pos_pay) this.posPay = Object.assign({}, this.posPay, d.pos_pay);
+      // Shop setting: when ON, selling past stock is allowed → don't block oversell anywhere here.
+      if (d.allow_negative_stock !== undefined) this.allowNegativeStock = !!d.allow_negative_stock;
     },
     loadProducts() {
       const wid = this.sale.warehouse_id;
@@ -1039,10 +1745,13 @@ export default {
       this.wholesaleOn = isWhole;
       this.repriceCart();
     },
-    // Open the inline "add customer" popup (resets the form; the Name field is focused on @shown).
+    // Alt+N: the old "+ New Customer" popup was removed in favour of the Invoice Details flow.
+    // This now opens Invoice Details, ticks "Save as a new customer", and focuses the Name field,
+    // so the cashier types the name/phone and the customer is created when the sale is taken.
     openNewCustomer() {
-      this.newCustomer = { name: "", phone: "", email: "", adresse: "", customer_type: "retail" };
-      this.$bvModal.show("qs_new_customer");
+      this.showDetails = true;
+      this.sale.save_customer = true;
+      this.$nextTick(() => { if (this.$refs.invCustomerName) this.$refs.invCustomerName.focus(); });
     },
     // Focus Name once the modal is fully shown (BootstrapVue grabs focus on open, so focusing
     // earlier gets overridden — @shown + a 0ms timeout lands the cursor reliably in Name).
@@ -1104,6 +1813,16 @@ export default {
       e.target.value = "";
       if (files.length) this.proofFiles = this.proofFiles.concat(files);
     },
+    // Drop one queued proof photo from the preview (e.g. a wrong/duplicate screenshot).
+    removeProof(i) {
+      if (i < 0 || i >= this.proofFiles.length) return;
+      const f = this.proofFiles[i];
+      if (this._proofUrls && this._proofUrls.has(f)) {
+        try { URL.revokeObjectURL(this._proofUrls.get(f)); } catch (e) {}
+        this._proofUrls.delete(f);
+      }
+      this.proofFiles.splice(i, 1);
+    },
     // Open the live camera modal to snap a proof photo.
     openCamera() {
       if (this.$refs.cam) this.$refs.cam.open();
@@ -1112,7 +1831,20 @@ export default {
     // Open the scanner modal (photograph an old bill → review matched products → add).
     openBillScanner() {
       if (!this.sale.warehouse_id) { this.makeToast("warning", "Select a warehouse first.", "Scan bill"); return; }
-      if (this.$refs.billScanner) this.$refs.billScanner.open();
+      if (this.$refs.billScanner) { this.billScanOpen = true; this.$refs.billScanner.open(); }
+    },
+    // A paired phone scanned a bill for Quick Sale → pull the pending items and open the review
+    // (the AI read already happened on the phone). Best-effort; polled with the scan companion.
+    billPull() {
+      if (!this.isOnline || !this.$featureOn("bill_scanner")) return;
+      if (this.billScanOpen || !this.$refs.billScanner) return;   // a review is already open
+      axios.get("bill-pull", { params: { target: "quick_sale" } }).then(({ data }) => {
+        const bill = data && data.bill;
+        if (!bill || !bill.items || !bill.items.length) return;
+        this.billScanOpen = true;
+        this.$refs.billScanner.openWith(bill.items, "", bill.bill_scan_id || null);   // carry the kept bill → it attaches to the sale as a proof
+        this.makeToast("success", "Bill scanned on the phone — review the items.", "Scan bill");
+      }).catch(() => {});
     },
     // Auto-open when arriving from the menu "Scan → New Sale" link (?scan=1), once the
     // warehouse + product list are ready (called after products load).
@@ -1131,18 +1863,30 @@ export default {
       const rows = (payload && payload.rows) || [];
       if (!rows.length) return;
       if (!this.sale.warehouse_id) { this.makeToast("warning", "Select a warehouse first.", "Scan bill"); return; }
-      this.addScannedSequentially(rows, 0, { added: 0, skipped: 0 });
+      // Remember the kept original-bill id on THIS bill so it links to the sale when it's completed.
+      if (payload && payload.billScanId && this.activeBill) this.$set(this.activeBill, "_billScanId", payload.billScanId);
+      // A scanned bill records a sale DIRECTLY (cash, paid in full) and jumps to All Sales — it does
+      // not linger in the Quick Sale cart for manual payment.
+      this.addScannedSequentially(rows, 0, { added: 0, skipped: 0 }, true);
     },
-    addScannedSequentially(rows, i, acc) {
+    addScannedSequentially(rows, i, acc, autoComplete) {
       if (i >= rows.length) {
         this.CaclulTotal();
+        if (autoComplete && acc.added > 0) {
+          // Create the sale automatically (uses the normal pay path = cash, pay-exact) then redirect.
+          this._gotoSalesAfterSale = true;
+          this.makeToast("success", acc.added + " item(s) from the bill — recording the sale…"
+            + (acc.skipped ? " · " + acc.skipped + " skipped (out of stock)" : ""), "Scan bill");
+          this.$nextTick(() => this.Submit_Payment());
+          return;
+        }
         const msg = acc.added + " item(s) added from the bill"
           + (acc.skipped ? " · " + acc.skipped + " skipped (out of stock)" : "") + ".";
         this.makeToast(acc.added ? "success" : "warning", msg, "Scan bill");
         return;
       }
       const row = rows[i];
-      const next = () => this.addScannedSequentially(rows, i + 1, acc);
+      const next = () => this.addScannedSequentially(rows, i + 1, acc, autoComplete);
       const p = row && row.product;
       if (!p) { next(); return; }
       if (this.isOutOfStock(p)) { acc.skipped++; next(); return; }
@@ -1244,6 +1988,90 @@ export default {
         this.makeToast("warning", "Could not download the payment proof.", "Proof");
       });
     },
+    // Open the invoice preview for the just-completed sale: render + STORE a private copy on the
+    // server (so it can be re-opened or discarded), show it inline, prefill the customer's phone,
+    // and prepare a File for Web Share.
+    openInvoicePdf() {
+      if (!this.lastSale) {
+        this.makeToast("info", "Complete a sale first to view its invoice.", "Invoice");
+        return;
+      }
+      const id = this.lastSale.id;
+      if (this.invoicePdf.url) { try { window.URL.revokeObjectURL(this.invoicePdf.url); } catch (e) {} }
+      this.invoicePdf = { open: true, loading: true, url: null, file: null, canShare: false, phone: "", message: "", confirmDiscard: false };
+      this.$bvModal.show("qs_invoice_pdf");
+      // Prefill the phone + invoice message (ignore "no phone" errors — the cashier can type one).
+      axios.post("sales_send_whatsapp", { id }).then(r => {
+        this.invoicePdf.phone = (r.data && r.data.phone) || "";
+        this.invoicePdf.message = (r.data && r.data.message) || "";
+      }).catch(() => {});
+      // Fetch + store the PDF, then show it inline.
+      axios.get("sale_invoice_view/" + id, { responseType: "blob" }).then(response => {
+        const blob = new Blob([response.data], { type: "application/pdf" });
+        this.invoicePdf.url = window.URL.createObjectURL(blob);
+        try {
+          const f = new File([blob], "Sale-" + id + ".pdf", { type: "application/pdf" });
+          this.invoicePdf.file = f;
+          this.invoicePdf.canShare = !!(navigator.canShare && navigator.canShare({ files: [f] }));
+        } catch (e) { this.invoicePdf.file = null; this.invoicePdf.canShare = false; }
+        this.invoicePdf.loading = false;
+      }).catch(() => {
+        this.invoicePdf.loading = false;
+        this.makeToast("warning", "Could not load the invoice PDF.", "Invoice");
+      });
+    },
+    // Download the previewed invoice (reuses the blob already fetched — no second request).
+    downloadInvoicePdf() {
+      if (!this.invoicePdf.url) return;
+      const id = this.lastSale ? this.lastSale.id : "";
+      const link = document.createElement("a");
+      link.href = this.invoicePdf.url;
+      link.setAttribute("download", "Sale-" + id + ".pdf");
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    },
+    // Web Share API: send the real PDF file into WhatsApp (where the device/browser supports it).
+    shareInvoicePdf() {
+      const f = this.invoicePdf.file;
+      if (!f || !(navigator.canShare && navigator.canShare({ files: [f] }))) {
+        this.makeToast("info", "This device can't share the file directly — use Download, then attach it.", "Share");
+        return;
+      }
+      if (this._sharingInvoice) return;
+      this._sharingInvoice = true;
+      navigator.share({ files: [f], text: this.invoicePdf.message || "", title: "Invoice" })
+        .catch(e => { if (e && e.name !== "AbortError") this.makeToast("warning", "Share failed — use Download instead.", "Share"); })
+        .finally(() => { this._sharingInvoice = false; });
+    },
+    // Send the invoice message to a TYPED WhatsApp number (free wa.me). Uses the number box.
+    sendInvoiceWhatsAppNumber() {
+      const phone = (this.invoicePdf.phone || "").trim();
+      if (!phone) { this.makeToast("info", "Enter a WhatsApp number first.", "WhatsApp"); return; }
+      const msg = this.invoicePdf.message || "Please find your invoice.";
+      const ok = openWhatsApp(phone, msg);
+      if (!ok) this.makeToast("warning", "That phone number doesn't look valid.", "WhatsApp");
+    },
+    // Discard (delete) the server-stored copy of this invoice. The invoice re-generates on demand,
+    // so this only removes the saved file.
+    discardInvoicePdf() {
+      if (!this.lastSale) return;
+      const id = this.lastSale.id;
+      axios.delete("sale_invoice_discard/" + id).then(() => {
+        this.makeToast("success", "Saved invoice copy deleted from the server.", "Discarded");
+        this.invoicePdf.confirmDiscard = false;
+        this.$bvModal.hide("qs_invoice_pdf");
+      }).catch(() => {
+        this.makeToast("warning", "Could not delete the saved invoice copy.", "Discard");
+      });
+    },
+    onInvoicePdfHidden() {
+      if (this.invoicePdf.url) { try { window.URL.revokeObjectURL(this.invoicePdf.url); } catch (e) {} }
+      this.invoicePdf.open = false;
+      this.invoicePdf.url = null;
+      this.invoicePdf.file = null;
+      this.invoicePdf.confirmDiscard = false;
+    },
     // Send the just-completed sale's invoice to the customer via free WhatsApp (wa.me).
     sendLastWhatsApp() {
       if (!this.lastSale) {
@@ -1281,6 +2109,47 @@ export default {
       this.$bvModal.hide("qs_discard_confirm");
     },
     // Create the customer, add it to the dropdown, and select it — without leaving the sale.
+    // Create a real customer from the Invoice Details fields (Name + Phone required), select it on
+    // the bill, then resume Submit_Payment so the sale is attached to the new customer.
+    saveInvoiceCustomerThenPay() {
+      const name = (this.sale.customer_name || "").trim();
+      const phone = (this.sale.customer_phone || "").trim();
+      if (!name) {
+        this.makeToast("warning", "Enter the customer name to save them.", "Name required");
+        this.showDetails = true;
+        this.$nextTick(() => { if (this.$refs.invCustomerName) this.$refs.invCustomerName.focus(); });
+        return;
+      }
+      if (!phone) {
+        this.makeToast("warning", "Enter the phone number to save the customer.", "Phone required");
+        this.showDetails = true;
+        this.$nextTick(() => { if (this.$refs.invPhone) this.$refs.invPhone.focus(); });
+        return;
+      }
+      if (!this.isOnline) {
+        this.makeToast("danger", "Saving a new customer needs an internet connection. Uncheck it to sell as walk-in.", "Offline");
+        return;
+      }
+      if (this.savingCustomer) return;
+      this.savingCustomer = true;
+      axios.post("clients", { name: name, phone: phone, adresse: this.sale.customer_address || "", customer_type: "retail" })
+        .then(r => {
+          const d = r.data || {};
+          if (d.id) {
+            this.clients.push({ id: d.id, name: d.name, customer_type: d.customer_type });
+            this.sale.client_id = d.id;
+            this.sale._customer_saved = true;   // don't recreate on the resumed Submit_Payment
+            this.sale.save_customer = false;
+            this.onCustomerChange();
+            this.makeToast("success", "Customer saved and attached to this sale.", "Saved");
+            this.$nextTick(() => this.Submit_Payment());   // continue the sale
+          } else {
+            this.makeToast("danger", "Could not save the customer.", "Failed");
+          }
+        })
+        .catch(() => this.makeToast("danger", "Could not save the customer.", "Failed"))
+        .finally(() => { this.savingCustomer = false; });
+    },
     addCustomer() {
       const nc = this.newCustomer;
       if (!nc.name || !nc.name.trim()) { this.makeToast("warning", "Enter a customer name.", "Required"); return; }
@@ -1458,6 +2327,7 @@ export default {
     // the current cart) cannot be sold. Services and non-stock-tracked products are
     // always sellable.
     isOutOfStock(p) {
+      if (this.allowNegativeStock) return false;   // shop allows negative sales → never blocked
       if (p.product_type === 'is_service') return false;
       if (!p.manage_stock) return false;
       const r = parseFloat(this.remainingStock(p));
@@ -1482,13 +2352,103 @@ export default {
       this.scanCompanionStop();
       this._scanInbox = this._scanInbox || [];
       this.scanHeartbeat();
-      this._scanHbTimer = setInterval(() => this.scanHeartbeat(), 10000);
-      this._scanPullTimer = setInterval(() => this.scanPull(), 2000);
+      this._scanHbTimer = setInterval(() => this.scanHeartbeat(), 15000);
+      this._scanPullTimer = setInterval(() => this.scanPull(), 4000);
+      // If Mobile Sale approval is on, keep a live count of phone sales waiting for the cashier.
+      if (this.$featureOn("mobile_sale_approval")) {
+        this.pollMobileSales();
+        this._msTimer = setInterval(() => this.pollMobileSales(), 10000);
+      }
     },
     scanCompanionStop() {
       if (this._scanHbTimer) { clearInterval(this._scanHbTimer); this._scanHbTimer = null; }
       if (this._scanPullTimer) { clearInterval(this._scanPullTimer); this._scanPullTimer = null; }
       if (this._scanProcTimer) { clearInterval(this._scanProcTimer); this._scanProcTimer = null; }
+      if (this._msTimer) { clearInterval(this._msTimer); this._msTimer = null; }
+    },
+    pollMobileSales() {
+      if (!this.isOnline) return;
+      axios.get("mobile-sales/pending-count")
+        .then(({ data }) => { this.mobileSalePending = (data && data.count) || 0; })
+        .catch(() => {});
+    },
+    goMobileSales() { this.$router.push({ name: "mobile_sales" }); },
+    // Open the "load a phone sale into the cart" popup (pending Sell-here requests).
+    openMobileSales() {
+      this.mobileSales.busy = true;
+      this.$bvModal.show("qs_mobile_sales");
+      axios.get("mobile-sales", { params: { status: "pending" } })
+        .then(({ data }) => { this.mobileSales.list = (data && data.requests) || []; })
+        .catch(() => { this.mobileSales.list = []; this.makeToast("danger", "Could not load mobile sales.", "Failed"); })
+        .finally(() => { this.mobileSales.busy = false; });
+    },
+    // Load a phone "Sell here" sale into a NEW bill tab so the cashier can review / add items, then
+    // Complete Sale. The bill is tagged with the salesman (_mobileSaleId + _salesman): on completion
+    // the request is marked approved and the sale is stamped "Sold by 📱 <salesman>".
+    loadMobileSaleToCart(req) {
+      if (this.editMode) return;
+      const name = req.device_label || "Phone";
+      const bill = this.emptyBill("📱 " + name);
+      bill._mobileSaleId = req.id;
+      bill._salesman = name;
+      bill._deviceLabel = name;   // also appends "Scanned by 📱 …" to the sale notes
+      bill._mobileProofUrl = req.proof_url || null;   // the phone's payment-proof photo → shown in the payment area
+      if (req.warehouse_id) bill.sale.warehouse_id = req.warehouse_id;
+      if (req.client_id) bill.sale.client_id = req.client_id;
+      if (req.discount) { bill.sale.discount = req.discount; bill.sale.discount_type = "amount"; }
+      this.bills.push(bill);
+      this.switchBill(this.bills.length - 1);
+      if (req.payment) this.payment.Reglement = req.payment;
+      // Resolve + add each item into this (now active) bill via the normal scan pipeline.
+      (req.items || []).forEach(it => {
+        const code = String(it.code || "").trim();
+        if (code) this.enqueueScan(code, parseInt(it.qty, 10) || 1, "add", null, null, 1);
+      });
+      this.$bvModal.hide("qs_mobile_sales");
+      this.makeToast("success", "Loaded 📱 " + name + "'s sale — review, add items if needed, then Complete Sale.", "Mobile sale");
+    },
+    // Queue payment-proof photos delivered on the scan poll (uploaded with the sale on completion).
+    // Each proof is routed to the bill it belongs to: a proof tagged with the sending phone's
+    // device_id (+ its bill_seq) lands on THAT phone's bill tab — even if the cashier is viewing a
+    // different one — otherwise it falls back to the active bill (back-compat / untagged proofs).
+    handlePhoneProofs(proofs) {
+      if (!proofs || !proofs.length) return;
+      let activeAdded = 0;
+      const parked = {};   // label → count, for a heads-up toast on non-active bills
+      proofs.forEach(p => {
+        let file = null;
+        try { file = this.dataUrlToFile(p.data, p.name || ("phone_proof_" + Date.now() + ".jpg")); } catch (e) {}
+        if (!file) return;
+        // Find this proof's target bill tab (the phone's own), if it's open.
+        let idx = this.activeIndex;
+        if (p.device_id) {
+          const key = p.device_id + "#" + (p.bill_seq || 1);
+          let found = this.bills.findIndex(b => b._deviceKey === key);
+          if (found < 0) found = this.bills.findIndex(b => b._deviceId === p.device_id);
+          if (found >= 0) idx = found;
+        }
+        if (idx === this.activeIndex) {
+          this.proofFiles.push(file);
+          activeAdded++;
+        } else {
+          const b = this.bills[idx];
+          const arr = (this.billProofs[b.id] || []).slice();
+          arr.push(file);
+          this.$set(this.billProofs, b.id, arr);
+          parked[b.label] = (parked[b.label] || 0) + 1;
+        }
+      });
+      if (activeAdded) this.makeToast("success", activeAdded + " payment-proof photo(s) received from the phone — shown in the payment area.", "Proof from phone");
+      Object.keys(parked).forEach(label => this.makeToast("info", "📱 Payment proof received for " + label + " — open that bill to see it.", "Proof from phone"));
+    },
+    dataUrlToFile(dataUrl, name) {
+      const parts = String(dataUrl || "").split(",");
+      if (parts.length < 2) return null;
+      const mime = (parts[0].match(/:(.*?);/) || [])[1] || "image/jpeg";
+      const bin = atob(parts[1]);
+      const arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      return new File([arr], name, { type: mime });
     },
     scanHeartbeat() {
       if (!this.isOnline) return;
@@ -1500,57 +2460,110 @@ export default {
     },
     scanPull() {
       if (!this.isOnline) return;
+      this.billPull();                       // scanned bills open a review modal (no warehouse needed yet)
       if (!this.sale.warehouse_id) return;   // wait for a warehouse — don't consume scans we can't apply yet
       axios.get("scan/pull").then(({ data }) => {
         const events = (data && data.events) || [];
-        events.forEach(e => this.enqueueScan(e.code, e.qty || 1, e.op || "add"));
+        events.forEach(e => this.enqueueScan(e.code, e.qty || 1, e.op || "add", e.device_id || null, e.device_label || null, e.bill_seq || 1));
+        if (this.$featureOn("payment_proof")) this.handlePhoneProofs((data && data.proofs) || []);
       }).catch(() => {});
     },
-    enqueueScan(code, qty, op) {
+    enqueueScan(code, qty, op, deviceId, deviceLabel, billSeq) {
       if (!code) return;
       this._scanInbox = this._scanInbox || [];
       // Preserve remove/clear ops (previously only 'remove' survived — 'clear' fell through to
-      // 'add', so the phone's Clear never emptied the till).
+      // 'add', so the phone's Clear never emptied the till). (deviceId, billSeq) route this scan to
+      // that phone's OWN bill — and to the right one of its bills ("＋ New bill" bumps billSeq).
       const o = (op === "remove" || op === "clear") ? op : "add";
       const n = o === "clear" ? 1 : Math.max(1, Math.min(999, parseInt(qty, 10) || 1));
-      for (let i = 0; i < n; i++) this._scanInbox.push({ code: String(code), op: o });
+      for (let i = 0; i < n; i++) this._scanInbox.push({ code: String(code), op: o, deviceId: deviceId || null, deviceLabel: deviceLabel || null, billSeq: billSeq || 1 });
       this.processScanQueue();
     },
+    // Find (or create) the bill tab for a given phone + its bill number, so each connected phone
+    // gets its own bill(s) — one phone can run several bills at once ("＋ New bill" per customer).
+    // The cashier can serve an in-person customer on their active tab while phones fill their own.
+    ensureDeviceBill(deviceId, label, billSeq) {
+      const seq = billSeq || 1;
+      const key = deviceId + "#" + seq;
+      let idx = this.bills.findIndex(b => b._deviceKey === key);
+      if (idx >= 0) return idx;
+      const name = label || "Phone";
+      const tabLabel = seq > 1 ? ("📱 " + name + " #" + seq) : ("📱 " + name);
+      const bill = this.emptyBill(tabLabel);
+      bill._deviceId = deviceId;
+      bill._deviceKey = key;
+      bill._deviceLabel = name;   // tags the sale (who scanned it) when this bill is paid
+      this.bills.push(bill);
+      return this.bills.length - 1;
+    },
+    // Append the phone's name to a sale's notes when the bill being paid came from a paired phone,
+    // so reports/records show WHO made the sale (the QR name entered on "Connect a phone").
+    phoneBillNote(base) {
+      const b = this.bills[this.activeIndex];
+      if (b && b._deviceLabel) {
+        const tag = "Scanned by 📱 " + b._deviceLabel;
+        return base ? (base + " — " + tag) : tag;
+      }
+      return base;
+    },
+    // A gentle, throttled heads-up when a phone adds to its (non-active) bill — "stay put + badge".
+    notePhoneBill(idx, label) {
+      this._phoneToastAt = this._phoneToastAt || {};
+      const now = Date.now();
+      if (this._phoneToastAt[idx] && now - this._phoneToastAt[idx] < 5000) return;
+      this._phoneToastAt[idx] = now;
+      if (idx !== this.activeIndex && this.bills[idx]) {
+        this.makeToast("info", "📱 " + (label || "Phone") + " is adding items to " + this.bills[idx].label + ".", "Phone bill");
+      }
+    },
     // Drain the inbox one at a time. ADD paces on load_product (async product lookup); REMOVE is a
-    // local cart edit (instant). A re-scanned code bumps qty; a remove takes one off the line.
+    // local cart edit (instant). Each scan is routed to its phone's own bill (scanTargetBillId); a
+    // scan with no device id falls back to the active bill (back-compat / local scanner).
     processScanQueue() {
       if (this._scanProcTimer) return;
       this._scanProcTimer = setInterval(() => {
         if (!this._scanInbox || !this._scanInbox.length) { clearInterval(this._scanProcTimer); this._scanProcTimer = null; return; }
         const next = this._scanInbox[0];
+        const targetIdx = next.deviceId ? this.ensureDeviceBill(next.deviceId, next.deviceLabel, next.billSeq) : this.activeIndex;
         if (next.op === "clear") {
           this._scanInbox.shift();
-          this.clearCart();   // phone pressed Clear → empty the open bill on the till
+          this.clearBillAt(targetIdx);   // phone pressed Clear → empty that phone's bill
           return;
         }
         if (next.op === "remove") {
           this._scanInbox.shift();
-          this.removeScannedCode(next.code);
+          this.removeScannedCode(next.code, targetIdx);
           return;
         }
         if (!this.load_product) return;          // previous add still resolving
         if (!this.sale.warehouse_id) return;     // can't add without a warehouse
         this._scanInbox.shift();
+        // Route the add: a device scan targets its own bill (even while the cashier views another);
+        // add_product reads scanTargetBillId and clears it once consumed.
+        this.scanTargetBillId = next.deviceId ? this.bills[targetIdx].id : null;
+        if (next.deviceId) this.notePhoneBill(targetIdx, next.deviceLabel);
         this.search_input = String(next.code);
         this.onEnter();
       }, 200);
     },
-    // Phone "remove" → take one off the matching cart line (remove the line when it hits zero).
-    removeScannedCode(code) {
-      const line = this.details.find(d => d.code === code);
+    // Empty a specific bill (phone Clear). The active bill goes through clearCart (resets UI state).
+    clearBillAt(idx) {
+      if (idx == null || !this.bills[idx] || this.bills[idx] === this.bills[this.activeIndex]) { this.clearCart(); return; }
+      this.bills[idx].details = [];
+    },
+    // Phone "remove" → take one off the matching line in the TARGET bill (its own phone's bill).
+    removeScannedCode(code, idx) {
+      const details = (idx != null && this.bills[idx]) ? this.bills[idx].details : this.details;
+      const line = details.find(d => d.code === code);
       if (!line) return;
       if (parseFloat(line.quantity) > 1) {
         line.quantity = this.roundQty(parseFloat(line.quantity) - 1);
         this.applyTierPrice(line);
       } else {
-        this.details = this.details.filter(d => d !== line);
+        const i = details.indexOf(line);
+        if (i >= 0) details.splice(i, 1);
       }
-      this.CaclulTotal();
+      if (idx == null || this.bills[idx] === this.bills[this.activeIndex]) this.CaclulTotal();
     },
     // ↑ / ↓ move the highlight through the results list (keyboard-only cashiering)
     moveHighlight(dir) {
@@ -1565,23 +2578,133 @@ export default {
     },
     search() {
       this.payArmed = false;   // user is back to adding products — cancel pending pay
+      this.scanTargetBillId = null;   // manual typing always targets the ACTIVE bill
       if (this.timer) { clearTimeout(this.timer); this.timer = null; }
       if (this.search_input.length < 1) { this.product_filter = []; this.highlightIndex = -1; return; }
       if (!this.sale.warehouse_id) { this.makeToast("warning", "Select a warehouse", "Warning"); return; }
       this.timer = setTimeout(() => {
         const term = this.search_input;
-        const exact = this.products_pos.filter(p => p.code === term || (p.barcode && p.barcode.includes(term)));
-        if (exact.length === 1) { this.Check_Product_Exist(exact[0], exact[0].id); this.search_input = ""; this.product_filter = []; this.highlightIndex = -1; }
-        else {
-          const t = term.toLowerCase();
-          this.product_filter = this.products_pos.filter(p =>
-            (p.name && p.name.toLowerCase().includes(t)) ||
-            (p.code && p.code.toLowerCase().includes(t)) ||
-            (p.barcode && p.barcode.toLowerCase().includes(t)));
-          this.highlightIndex = this.product_filter.length ? 0 : -1;
-          if (!this.product_filter.length) this.makeToast("warning", "Product not found", "Warning");
+        const trimmed = term.trim();
+        // AUTO-ADD only for a real BARCODE scan — a purely numeric code (3+ digits) that EXACTLY
+        // matches one product. Typing a product's name/code (e.g. "pipe 2", "engine oil") must NOT
+        // auto-add; it shows the results list so the cashier picks it (Enter adds the highlighted one).
+        if (/^\d{3,}$/.test(trimmed)) {
+          const exact = this.products_pos.filter(p => p.code === trimmed || p.barcode === trimmed);
+          if (exact.length === 1) {
+            this.Check_Product_Exist(exact[0], exact[0].id);
+            this.search_input = ""; this.product_filter = []; this.highlightIndex = -1;
+            return;
+          }
         }
+        // Smart search: match every typed word anywhere in the name/code (ANY ORDER, multi-word),
+        // then fall back to fuzzy (typo-tolerant) matching if nothing matched exactly.
+        this.product_filter = this.smartSearch(term).slice(0, 60);
+        this.highlightIndex = this.product_filter.length ? 0 : -1;
+        if (!this.product_filter.length) this.makeToast("warning", "Product not found", "Warning");
       }, 250);
+    },
+    // Order-independent, multi-word, typo-tolerant product search over products_pos.
+    // Pass 1: every query word must appear (as a substring) somewhere in the product text — so
+    //         "engine oil", "oil engine", "honda oil", partials and swapped words all match.
+    // Pass 2 (only if pass 1 found nothing): fuzzy — each query word matches a product word within
+    //         a small edit distance, so misspellings ("engien oil", "oyl") still find the product.
+    smartSearch(term) {
+      const q0 = this.qnorm(term);
+      let qtoks = q0.split(" ").filter(Boolean);
+      if (!qtoks.length) return [];
+
+      // "salt" keyword → "<brand> salt": find the named medicine, then show EVERY product that
+      // shares its SALT (generic). e.g. "panadol salt" → Panadol's salt is Paracetamol → list all
+      // Paracetamol products. (Typing the salt itself, e.g. "paracetamol", already works directly.)
+      if (qtoks.includes("salt")) {
+        const rest = qtoks.filter(t => t !== "salt");
+        if (rest.length) {
+          // Salts of the product(s) whose name/code matches the brand part.
+          const salts = [];
+          for (const p of this.products_pos) {
+            const s = this.qnorm(p.salt || "");
+            if (!s) continue;
+            const text = this.productText(p);
+            let ok = true;
+            for (const t of rest) { if (text.indexOf(t) < 0) { ok = false; break; } }
+            if (ok && salts.indexOf(s) < 0) { salts.push(s); if (salts.length >= 6) break; }
+          }
+          if (salts.length) {
+            const out = [];
+            for (const p of this.products_pos) {
+              const ps = this.qnorm(p.salt || "");
+              if (ps && salts.some(s => ps.indexOf(s) >= 0 || s.indexOf(ps) >= 0)) out.push(p);
+            }
+            if (out.length) return out;
+          }
+        }
+        // Couldn't resolve a salt group → search the brand name alone (drop the "salt" keyword).
+        qtoks = rest.length ? rest : qtoks;
+      }
+      const q = qtoks.join(" ");
+
+      const subHits = [];
+      for (const p of this.products_pos) {
+        const text = this.productText(p);
+        let ok = true, score = 0;
+        for (const qt of qtoks) {
+          const idx = text.indexOf(qt);
+          if (idx < 0) { ok = false; break; }
+          score += (idx === 0 ? 5 : 2) + qt.length / 4;   // word at the start + longer word = better
+        }
+        if (ok) { if (text.indexOf(q) >= 0) score += 20; subHits.push({ p, score }); }
+      }
+      if (subHits.length) { subHits.sort((a, b) => b.score - a.score); return subHits.map(x => x.p); }
+
+      // Fuzzy fallback (typos) — only runs when nothing matched above, so it's cheap.
+      const fuzHits = [];
+      for (const p of this.products_pos) {
+        const ptoks = this.productTokens(p);
+        let ok = true, dist = 0;
+        for (const qt of qtoks) {
+          let best = 99;
+          for (const pt of ptoks) {
+            if (pt.indexOf(qt) >= 0 || qt.indexOf(pt) >= 0) { best = 0; break; }
+            const d = this.lev(qt, pt, 2);
+            if (d < best) best = d;
+          }
+          const allow = qt.length <= 4 ? 1 : 2;   // short words: 1 typo, longer: 2
+          if (best > allow) { ok = false; break; }
+          dist += best;
+        }
+        if (ok) fuzHits.push({ p, dist });
+      }
+      fuzHits.sort((a, b) => a.dist - b.dist);
+      return fuzHits.map(x => x.p);
+    },
+    // Normalized searchable text / word list per product (cached on the object for speed).
+    qnorm(s) { return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim(); },
+    productText(p) {
+      // Include `salt` (generic / formula) so pharmacy staff can find a medicine by its ingredient.
+      if (p.__qtext == null) p.__qtext = this.qnorm((p.name || "") + " " + (p.code || "") + " " + (p.barcode || "") + " " + (p.salt || ""));
+      return p.__qtext;
+    },
+    productTokens(p) {
+      if (p.__qtoks == null) p.__qtoks = this.qnorm((p.name || "") + " " + (p.code || "") + " " + (p.salt || "")).split(" ").filter(Boolean);
+      return p.__qtoks;
+    },
+    // Bounded Levenshtein edit distance (early-exits once it exceeds `max`).
+    lev(a, b, max) {
+      const al = a.length, bl = b.length;
+      if (Math.abs(al - bl) > max) return max + 1;
+      let prev = new Array(bl + 1);
+      for (let j = 0; j <= bl; j++) prev[j] = j;
+      for (let i = 1; i <= al; i++) {
+        const cur = [i]; let rowMin = i;
+        for (let j = 1; j <= bl; j++) {
+          const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+          cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
+          if (cur[j] < rowMin) rowMin = cur[j];
+        }
+        if (rowMin > max) return max + 1;
+        prev = cur;
+      }
+      return prev[bl];
     },
     onEnter() {
       // If a result is highlighted, Enter adds it; otherwise fall back to exact code/barcode match
@@ -1661,9 +2784,13 @@ export default {
         this.product.sale_unit_id = response.data.sale_unit_id;
         this.product.is_imei = response.data.is_imei;
         this.product.imei_number = "";
+        // Per-product default discount → pre-fill the new line's discount.
+        this.product.default_discount = parseFloat(response.data.default_discount) || 0;
+        this.product.default_discount_type = response.data.default_discount_type || "percent";
+        this.applyDefaultDiscount(this.product);
         this.add_product(response.data.code);
         const _line = this.details.find(d => d.code === response.data.code);
-        if (_line) this.applyTierPrice(_line);
+        if (_line) { this.applyTierPrice(_line); this.recalcLine(_line); }
         this.CaclulTotal();
         this.load_product = true;
         this.$nextTick(this.focusNewRowQty);
@@ -1707,7 +2834,14 @@ export default {
       this.product.sale_unit_id = p.sale_unit_id;
       this.product.is_imei = p.is_imei;
       this.product.imei_number = "";
+      this.product.discount_input = 0; this.product.discount_flat_input = 0;
+      // Per-product default discount (from the cached warehouse list) → pre-fill the line.
+      this.product.default_discount = parseFloat(p.default_discount) || 0;
+      this.product.default_discount_type = p.default_discount_type || "percent";
+      this.applyDefaultDiscount(this.product);
       this.add_product(p.code);
+      const _line = this.details.find(d => d.code === p.code);
+      if (_line) this.recalcLine(_line);
       this.CaclulTotal();
       this.load_product = true;
       this.$nextTick(this.focusNewRowQty);
@@ -1716,19 +2850,32 @@ export default {
 
     // ---------- cart ops ----------
     add_product(code) {
-      if (this.details.some(d => d.code === code)) {
-        // Re-add / barcode scan of an existing line → just bump its qty, and keep the cursor
-        // on the search box so the next scan flows straight in.
-        this.increment_qty_scanner(code);
-        this.lastAddedId = null;
+      // Scan routing: a phone scan targets its OWN bill (scanTargetBillId), even while the cashier
+      // is viewing a different tab, so it never disturbs the active bill. Null → normal active add.
+      const targetBill = this.scanTargetBillId ? this.bills.find(b => b.id === this.scanTargetBillId) : null;
+      this.scanTargetBillId = null;   // consume (applies to exactly this one add)
+      const isActive = !targetBill || targetBill === this.bills[this.activeIndex];
+      const details = isActive ? this.details : targetBill.details;
+
+      if (details.some(d => d.code === code)) {
+        // Existing line → bump qty. Active bill keeps the full flow; a background phone bill just
+        // increments (its totals recompute when the cashier opens that tab).
+        if (isActive) {
+          this.increment_qty_scanner(code);
+          this.lastAddedId = null;
+        } else {
+          const line = details.find(d => d.code === code);
+          line.quantity = this.roundQty((parseFloat(line.quantity) || 0) + 1);
+        }
       } else {
-        // New product → goes to the TOP of the cart. Unique id = current max + 1 (independent
-        // of insert order). Remember it so the cursor can drop into this row's Qty.
-        const ids = this.details.map(d => d.detail_id);
+        // New product → goes to the TOP of that bill's cart. Unique id = current max + 1.
+        const ids = details.map(d => d.detail_id);
         this.product.detail_id = ids.length ? Math.max.apply(null, ids) + 1 : 1;
-        this.details.unshift(Object.assign({}, this.product));
-        this.lastAddedId = this.product.detail_id;
-        this.wholesalePayChecked = false;   // a new line may lack a wholesale rate → re-check at pay
+        details.unshift(Object.assign({}, this.product));
+        if (isActive) {
+          this.lastAddedId = this.product.detail_id;
+          this.wholesalePayChecked = false;   // a new line may lack a wholesale rate → re-check at pay
+        }
       }
     },
     // Focus a specific cart row's field (qty → disc → amt). Refs are per-row arrays in v-for.
@@ -1803,7 +2950,7 @@ export default {
       for (let i = 0; i < this.details.length; i++)
         if (this.details[i].code === code) {
           const next = this.roundQty(this.details[i].quantity + 1);
-          if (next > this.details[i].current) this.makeToast("warning", "Low stock", "Warning");
+          if (!this.allowNegativeStock && next > this.details[i].current) this.makeToast("warning", "Low stock", "Warning");
           else { this.details[i].quantity = next; this.applyTierPrice(this.details[i]); }
         }
       this.CaclulTotal();
@@ -1812,7 +2959,7 @@ export default {
       for (let i = 0; i < this.details.length; i++)
         if (this.details[i].detail_id === id) {
           const next = this.roundQty(this.details[i].quantity + 1);
-          if (next > this.details[i].current) this.makeToast("warning", "Low stock", "Warning");
+          if (!this.allowNegativeStock && next > this.details[i].current) this.makeToast("warning", "Low stock", "Warning");
           else { this.details[i].quantity = next; this.applyTierPrice(this.details[i]); }
         }
       this.CaclulTotal();
@@ -1834,7 +2981,7 @@ export default {
           // NaN only while mid-typing (empty / "0.") — leave the value alone until a
           // number exists, so decimals like "0.2" can be typed digit by digit.
           if (isNaN(detail.quantity)) return;
-          if (detail.quantity > detail.current) { this.makeToast("warning", "Low stock", "Warning"); this.details[i].quantity = detail.current; }
+          if (!this.allowNegativeStock && detail.quantity > detail.current) { this.makeToast("warning", "Low stock", "Warning"); this.details[i].quantity = detail.current; }
           else this.details[i].quantity = detail.quantity;
           this.applyTierPrice(this.details[i]);
         }
@@ -2004,8 +3151,28 @@ export default {
     // `net = Net_price − lineDiscountPerUnit` then `subtotal = qty*net + qty*taxe`. So we express
     // the combined discount as a per-piece amount (mode per_piece → lineDiscountPerUnit returns it)
     // and set Net_price/taxe so the sums land exactly right for both Excl and Incl tax.
+    // Seed a line's discount from the product's default discount (percent → %, amount → PKR/unit).
+    applyDefaultDiscount(line) {
+      const v = parseFloat(line.default_discount) || 0;
+      if (v <= 0) return;
+      if ((line.default_discount_type || "percent") === "amount") {
+        line.discount_flat_input = v;                        // fixed PKR off each unit
+      } else {
+        line.discount_input = Math.min(100, v);              // percentage
+      }
+    },
     recalcLine(detail) {
       const unitPrice = parseFloat(detail.Unit_price) || 0;
+      // Keep the raw discount inputs valid: % within 0–100, flat within 0–unit price (never
+      // negative). Blank is preserved; only an out-of-range value is corrected.
+      if (detail.discount_input !== "" && detail.discount_input != null) {
+        let p = parseFloat(detail.discount_input); if (isNaN(p) || p < 0) p = 0; if (p > 100) p = 100;
+        if (p !== parseFloat(detail.discount_input)) detail.discount_input = p;
+      }
+      if (detail.discount_flat_input !== "" && detail.discount_flat_input != null) {
+        let fl = parseFloat(detail.discount_flat_input); if (isNaN(fl) || fl < 0) fl = 0; if (fl > unitPrice) fl = unitPrice;
+        if (fl !== parseFloat(detail.discount_flat_input)) detail.discount_flat_input = fl;
+      }
       const pct  = parseFloat(detail.discount_input) || 0;
       const flat = parseFloat(detail.discount_flat_input) || 0;
       const taxPct = parseFloat(detail.tax_percent) || 0;
@@ -2052,9 +3219,11 @@ export default {
       this.setLineAmount(detail, id);
     },
     CaclulTotal() {
-      // Order-level discount is percentage-only (the PKR/% toggle was removed). Force it so any
-      // bill restored from an older saved state (discount_type "amount") is treated as a percent.
-      this.sale.discount_type = "percent";
+      // Order-level tax AND discount each support a fixed amount (PKR) OR a percentage,
+      // chosen by the PKR/% toggle (sale.tax_type / sale.discount_type). Default any bill
+      // restored from an older saved state (missing the field) to percent.
+      if (this.sale.discount_type !== "amount") this.sale.discount_type = "percent";
+      if (this.sale.tax_type !== "amount") this.sale.tax_type = "percent";
       // Tax / discount / shipping can never be negative — clamp any typed negative back to 0
       if (!(this.sale.tax_rate >= 0)) this.sale.tax_rate = 0;
       if (!(this.sale.discount >= 0)) this.sale.discount = 0;
@@ -2090,8 +3259,15 @@ export default {
         discountAmount = od;
       }
       this.discountShown = Math.round(discountAmount * 100) / 100;
-      const twd = parseFloat(this.total - discountAmount);
-      this.sale.TaxNet = parseFloat((twd * (this.sale.tax_rate || 0)) / 100) || 0;
+      // Post-discount subtotal — clamp at 0 so an over-large fixed discount can't drive the
+      // base (and the server's matching recompute) negative.
+      const twd = Math.max(parseFloat(this.total - discountAmount) || 0, 0);
+      if (this.sale.tax_type === "amount") {
+        // Fixed tax amount (PKR), clamped ≥ 0, applied on top of the post-discount subtotal.
+        this.sale.TaxNet = Math.max(parseFloat(this.sale.tax_rate) || 0, 0);
+      } else {
+        this.sale.TaxNet = parseFloat((twd * (this.sale.tax_rate || 0)) / 100) || 0;
+      }
       // Automatic round-off: always round the grand total UP to a whole number so there are
       // never paise/decimals to collect (e.g. 1908.10 → 1909, 1908.5 → 1909). This is what
       // "Total due", the Pay button, and the offline payload all use.
@@ -2101,6 +3277,13 @@ export default {
     toggleDiscountType() {
       this.sale.discount_type = this.sale.discount_type === "percent" ? "amount" : "percent";
       this.CaclulTotal();
+      this.rememberAdjust();
+    },
+    // Flip the order-level tax between a fixed amount (PKR) and a percentage.
+    toggleTaxType() {
+      this.sale.tax_type = this.sale.tax_type === "percent" ? "amount" : "percent";
+      this.CaclulTotal();
+      this.rememberAdjust();
     },
 
     // ---------- pending credit (udhaar) ----------
@@ -2245,14 +3428,24 @@ export default {
       return {
         client_id: this.sale.client_id,
         warehouse_id: this.sale.warehouse_id,
-        tax_rate: this.sale.tax_rate || 0,
+        // Order-level tax: a percentage in `tax_rate` OR a fixed PKR amount in `tax_amount`
+        // (never both). `TaxNet` is the resolved tax in currency either way. The server
+        // re-verifies the grand total using the same two-field split, so a fixed tax survives.
+        tax_rate: this.sale.tax_type === "amount" ? 0 : (this.sale.tax_rate || 0),
+        tax_amount: this.sale.tax_type === "amount" ? Math.max(0, parseFloat(this.sale.tax_rate) || 0) : 0,
         TaxNet: this.sale.TaxNet || 0,
         // Store discount the same way the main Create Sale does: a flat amount in
         // `discount` OR a percentage (0–100) in `discount_percentage`, never both.
         discount: this.sale.discount_type === "percent" ? 0 : (parseFloat(this.sale.discount) || 0),
         discount_percentage: this.sale.discount_type === "percent" ? Math.min(100, Math.max(0, parseFloat(this.sale.discount) || 0)) : 0,
         shipping: this.sale.shipping || 0,
-        notes: this.sale.notes || "",
+        notes: this.phoneBillNote(this.sale.notes || ""),
+        // When this bill was loaded from a phone "Sell here" sale: tell the server which request to
+        // mark approved, and stamp "Sold by 📱 <salesman>" on the completed sale.
+        mobile_sale_id: (this.activeBill && this.activeBill._mobileSaleId) || null,
+        sold_by_label: (this.activeBill && this.activeBill._salesman) ? ("📱 " + this.activeBill._salesman) : null,
+        // Keep the scanned original bill: link it to this sale once created (record-keeping).
+        bill_scan_id: (this.activeBill && this.activeBill._billScanId) || null,
         customer_name: this.sale.customer_name || "",
         customer_phone: this.sale.customer_phone || "",
         customer_address: this.sale.customer_address || "",
@@ -2279,6 +3472,12 @@ export default {
     // exceeds what's left). Return the offending lines so the sale can be blocked with a clear,
     // product-named message. Skips services, non-stock-managed items and "keep stock" lines.
     stockIssues() {
+      // When EDITING an existing sale, the live warehouse stock already excludes the quantities
+      // this sale previously consumed, so a client-side "out of stock" guard would wrongly block
+      // the edit. The backend update() atomically reverses the old quantities then re-applies the
+      // new ones, so stock is enforced there — skip the pay-time guard in edit mode.
+      if (this.editMode) return [];
+      if (this.allowNegativeStock) return [];   // shop allows negative sales → no oversell block
       const issues = [];
       for (const d of this.details) {
         if (d.keep_stock || d.product_type === "is_service") continue;
@@ -2299,6 +3498,23 @@ export default {
       return issues;
     },
     Submit_Payment() {
+      // EDIT MODE: the payment panel is hidden, but the pay shortcut (e.g. CTRL+P) still maps
+      // here — route it to the update path so an edit can never create a second POS sale.
+      if (this.editMode) { this.updateSale(); return; }
+      // A line with no quantity would be a zero-total sale — never let it complete. Name the lines
+      // and drop the cursor into the first one's Qty.
+      const noQty = (this.details || []).filter(d => !(parseFloat(d.quantity) > 0));
+      if (noQty.length) {
+        this.makeToast("danger", "Enter a quantity for: " + noQty.map(d => d.name || d.code).join(", "), "Quantity needed");
+        this.$nextTick(() => { if (noQty[0]) this.focusRowField(noQty[0].detail_id, "qty"); });
+        return;
+      }
+      // SAVE-AS-NEW-CUSTOMER: if the cashier ticked it in Invoice Details, create the customer
+      // (Name + Phone required) and attach the sale to it, THEN continue the payment.
+      if (this.sale.save_customer && !this.sale._customer_saved) {
+        this.saveInvoiceCustomerThenPay();
+        return;
+      }
       // WHOLESALE GATE: if "Sell at Wholesale Rate" is on and some cart items still have no
       // wholesale rate (e.g. the toggle was ticked before the products were added), prompt for
       // those rates before taking payment. Entering them (or skipping) resumes the sale, so the
@@ -2357,6 +3573,7 @@ export default {
           this.makeToast("danger", "Offline mode is disabled for your company. Reconnect to the internet to complete the sale.", "Offline disabled");
           return;
         }
+        this._gotoSalesAfterSale = false;   // offline sale isn't in All Sales yet — no redirect
         this.saveOfflineSale(payload); return;
       }
 
@@ -2375,6 +3592,8 @@ export default {
           // bank screenshot, receipt, signed slip, etc.) against the new sale.
           const proofs = this.proofFiles.slice();
           this.proofFiles = [];
+          const paidBill = this.bills[this.activeIndex];
+          if (paidBill) this.$delete(this.billProofs, paidBill.id);   // the bill is finished — drop its parked proofs
           this.lastSaleHadProof = proofs.length > 0;   // enables the after-sale "Download proof" button
           if (response.data.id) {
             if (wasCredit) this.generateInvoiceProof(response.data.id);
@@ -2382,6 +3601,8 @@ export default {
           }
           // Offer to WhatsApp the invoice to the customer (free wa.me link).
           this.lastSale = response.data.id ? { id: response.data.id } : null;
+          // If a phone sale was just completed, drop the "Mobile sales" badge count.
+          if (paidBill && paidBill._mobileSaleId) this.pollMobileSales();
           this.bills.splice(this.activeIndex, 1);
           if (!this.bills.length) this.bills.push(this.emptyBill("Bill 1"));
           this.activeIndex = 0;
@@ -2389,8 +3610,14 @@ export default {
           this.loadProducts();
           this.CaclulTotal();
           this.$nextTick(this.focusSearch);
+          // Scanned-bill workflow: go straight to the All Sales list where the new sale appears.
+          if (this._gotoSalesAfterSale) {
+            this._gotoSalesAfterSale = false;
+            this.$router.push("/app/sales/list").catch(() => {});
+          }
         }
       }).catch((e) => {
+        this._gotoSalesAfterSale = false;   // don't carry a scanned-bill redirect into a later sale
         const resp = e && e.response;
         const status = resp ? resp.status : 0;
         // NEVER LOSE A SALE. A 422/403 is a genuine business rejection (out of stock /
@@ -2579,6 +3806,388 @@ export default {
       e.preventDefault();
       this.runAction(action);
     },
+    // ---------- Sales popup (Alt+R): find any sale → Print / Return / Ignore ----------
+    openSalesLookup() {
+      this.salesLookup.open = true;
+      this.salesLookup.page = 1;
+      this.$bvModal.show("qs_sales_lookup");
+      this.fetchSalesLookup();
+    },
+    // Debounced search/filter change → reset to page 1 and reload.
+    salesLookupSearch() {
+      if (this.salesLookup.timer) clearTimeout(this.salesLookup.timer);
+      this.salesLookup.timer = setTimeout(() => {
+        this.salesLookup.page = 1;
+        this.fetchSalesLookup();
+      }, 300);
+    },
+    fetchSalesLookup() {
+      if (!this.isOnline) { this.makeToast("warning", "You're offline — the sales list needs a connection.", "Sales"); return; }
+      this.salesLookup.loading = true;
+      const p = this.salesLookup;
+      axios.get("sales", {
+        params: {
+          page: p.page, limit: p.limit, SortField: "id", SortType: "desc",
+          search: p.search || "", date: p.date || "", payment_statut: p.payment || "",
+        },
+      }).then(({ data }) => {
+        // SalesController@index returns { sales: [...], totalRows }.
+        this.salesLookup.rows = (data && (data.sales || data.data)) || [];
+        this.salesLookup.total = (data && data.totalRows) || this.salesLookup.rows.length;
+      }).catch(() => {
+        this.makeToast("warning", "Could not load sales. Try again.", "Sales");
+      }).then(() => { this.salesLookup.loading = false; });
+    },
+    salesLookupPage(delta) {
+      const next = this.salesLookup.page + delta;
+      const maxPage = Math.max(1, Math.ceil(this.salesLookup.total / this.salesLookup.limit));
+      if (next < 1 || next > maxPage) return;
+      this.salesLookup.page = next;
+      this.fetchSalesLookup();
+    },
+    // Print a sale's THERMAL/A4 invoice (respects the shop's paper size). Loads the same payload the
+    // sales list uses, renders the shared InvoicePOS component in a modal, then prints it.
+    printSaleRow(row) {
+      if (!row || !row.id) return;
+      if (!this.isOnline) { this.makeToast("warning", "You're offline — printing needs a connection.", "Print"); return; }
+      this.printInv.loading = true;
+      axios.get("sales_print_invoice/" + row.id).then(({ data }) => {
+        this.printInv.invoice_pos = data || {};
+        this.printInv.pos_settings = (data && data.pos_settings) || {};
+        // Default to the shop's configured paper size; the cashier can change it in the popup.
+        this.printInv.paper = (this.printInv.pos_settings && this.printInv.pos_settings.invoice_paper_size) || "A4";
+        this.$bvModal.show("qs_print_invoice");
+      }).catch(() => {
+        this.makeToast("warning", "Could not load the invoice to print.", "Print");
+      }).then(() => { this.printInv.loading = false; });
+    },
+    // Open the invoice in a print window using the rendered receipt (keeps the thermal @page size).
+    printInvoiceNow() {
+      const el = document.getElementById("invoice-POS");
+      const divContents = el ? el.outerHTML : "";
+      const a = window.open("", "", "height=600, width=500");
+      if (!a) { this.makeToast("warning", "Allow pop-ups for this site to print the receipt.", "Print"); return; }
+      a.document.write('<html><head>');
+      a.document.write('<link rel="stylesheet" href="/css/pos_print.css">');
+      a.document.write('<link rel="stylesheet" href="/css/master.css">');
+      a.document.write('<style>body { max-width: 100%; margin: auto; }</style>');
+      a.document.write('</head><body>');
+      a.document.write(divContents);
+      a.document.write("</body></html>");
+      a.document.close();
+      setTimeout(() => { a.print(); }, 800);
+    },
+    // Return: open a 2nd popup to set per-item return quantities, then submit a REAL return
+    // (stock back + refund) through the same backend the full Return page uses — no screen change.
+    returnSaleRow(row) {
+      if (!row || !row.id) return;
+      const perms = this.$store.getters.currentUserPermissions || [];
+      if (!perms.includes("Sale_Returns_add")) {
+        this.makeToast("warning", "You don't have permission to make a sale return.", "Return");
+        return;
+      }
+      if (!this.isOnline) { this.makeToast("warning", "You're offline — a return needs a connection.", "Return"); return; }
+      this.returnPopup.saleId = row.id;
+      this.returnPopup.saleRef = row.Ref || ("#" + row.id);
+      this.returnPopup.confirm = false;
+      this.returnPopup.details = [];
+      this.returnPopup.sale_return = {};
+      this.returnPopup.grand = 0;
+      this.returnPopup.exItems = [];
+      this.returnPopup.exSearch = "";
+      this.returnPopup.exResults = [];
+      this.returnPopup.exMethod = "cash";
+      this.returnPopup.exAccount = "";
+      this.returnPopup.exPayNow = null;
+      this.returnPopup.exHighlight = -1;
+      this.returnPopup.allowClose = false;
+      this.returnPopup.loading = true;
+      this.$bvModal.show("qs_return_popup");
+      axios.get("returns/sale/create_sell_return/" + row.id).then(({ data }) => {
+        const details = (data && data.details) || [];
+        // Start every line at 0 to return (cashier enters how many); remember the max (sold qty).
+        details.forEach(d => { d.max_qty = parseFloat(d.sale_quantity) || 0; d.quantity = 0; d.subtotal = 0; });
+        this.returnPopup.details = details;
+        this.returnPopup.sale_return = (data && data.sale_return) || {};
+        this.recomputeReturn();
+      }).catch(() => {
+        this.makeToast("warning", "Could not load this bill for return.", "Return");
+        this.$bvModal.hide("qs_return_popup");
+      }).then(() => { this.returnPopup.loading = false; });
+    },
+    // Clamp a line's return qty to 0..sold, then recompute totals (same formula as the Return page).
+    onReturnQty(d) {
+      let q = parseFloat(d.quantity);
+      if (isNaN(q) || q < 0) q = 0;
+      if (q > d.max_qty) q = d.max_qty;
+      d.quantity = q;
+      this.recomputeReturn();
+    },
+    returnBump(d, delta) {
+      this.onReturnQty(Object.assign(d, { quantity: (parseFloat(d.quantity) || 0) + delta }));
+    },
+    recomputeReturn() {
+      const sr = this.returnPopup.sale_return;
+      let total = 0;
+      this.returnPopup.details.forEach(d => {
+        const tax = (parseFloat(d.taxe) || 0) * (parseFloat(d.quantity) || 0);
+        d.subtotal = (parseFloat(d.quantity) || 0) * (parseFloat(d.Net_price) || 0) + tax;
+        total += d.subtotal;
+      });
+      const discount = parseFloat(sr.discount) || 0;
+      const withoutDisc = total - discount;
+      sr.TaxNet = (withoutDisc * (parseFloat(sr.tax_rate) || 0)) / 100;
+      this.returnPopup.grand = parseFloat((withoutDisc + sr.TaxNet + (parseFloat(sr.shipping) || 0)).toFixed(2));
+    },
+    returnCount() {
+      return this.returnPopup.details.filter(d => (parseFloat(d.quantity) || 0) > 0).length;
+    },
+    askConfirmReturn() {
+      if (this.returnCount() === 0 || this.returnPopup.grand <= 0) {
+        this.makeToast("warning", "Enter how many of at least one item to return.", "Return");
+        return;
+      }
+      this.returnPopup.confirm = true;
+    },
+    submitReturn() {
+      if (this.returnPopup.submitting) return;
+      const sr = this.returnPopup.sale_return;
+      const lines = this.returnPopup.details.filter(d => (parseFloat(d.quantity) || 0) > 0);
+      if (!lines.length) { this.returnPopup.confirm = false; return; }
+      this.returnPopup.submitting = true;
+      const payload = {
+        date: new Date().toISOString().slice(0, 10),
+        client_id: sr.client_id,
+        sale_id: this.returnPopup.saleId,
+        warehouse_id: sr.warehouse_id,
+        statut: sr.statut || "received",
+        notes: "Return from Quick Sale",
+        tax_rate: sr.tax_rate ? sr.tax_rate : 0,
+        TaxNet: sr.TaxNet ? sr.TaxNet : 0,
+        discount: sr.discount ? sr.discount : 0,
+        shipping: sr.shipping ? sr.shipping : 0,
+        GrandTotal: this.returnPopup.grand,
+        details: lines,
+      };
+      axios.post("returns/sale", payload).then(() => {
+        this.makeToast("success", "Return saved for " + this.returnPopup.saleRef + ".", "Return");
+        this.returnPopup.allowClose = true;   // processed → no "discard?" prompt on close
+        this.$bvModal.hide("qs_return_popup");
+        this.returnPopup.open = false;
+        this.fetchSalesLookup();   // refresh so the row shows "returned"
+      }).catch((err) => {
+        const msg = (err && err.response && err.response.data && err.response.data.message) || "Could not save the return.";
+        this.makeToast("danger", msg, "Return");
+      }).then(() => { this.returnPopup.submitting = false; this.returnPopup.confirm = false; });
+    },
+    // ---- Exchange helpers (inside the Return popup) ----
+    // Per-line total for a NEW item — same formula the server recomputes (tamper-safe): tax-exclusive
+    // ('1') adds tax on top, tax-inclusive ('2') is price as-is. New items carry no per-line discount.
+    exLineTotal(it) {
+      const price = parseFloat(it.Unit_price) || 0;
+      const qty = parseFloat(it.quantity) || 0;
+      const taxPct = parseFloat(it.tax_percent) || 0;
+      const base = price * qty;
+      const t = (String(it.tax_method) === "2") ? base : base * (1 + taxPct / 100);
+      return parseFloat(t.toFixed(2));
+    },
+    // Filter the already-loaded warehouse product list (works online + offline-cached). Matches each
+    // whitespace-separated word against name/code/barcode in any order; caps the dropdown at 8.
+    exSearchProducts() {
+      const term = (this.returnPopup.exSearch || "").trim().toLowerCase();
+      if (!term) { this.returnPopup.exResults = []; return; }
+      const words = term.split(/\s+/);
+      const hit = (p) => {
+        const hay = ((p.name || "") + " " + (p.code || "") + " " + (p.barcode || "")).toLowerCase();
+        return words.every(w => hay.indexOf(w) !== -1);
+      };
+      this.returnPopup.exResults = (this.products_pos || []).filter(hit).slice(0, 8);
+      this.returnPopup.exHighlight = this.returnPopup.exResults.length ? 0 : -1;
+    },
+    // ↑/↓ move the highlight through the dropdown (wraps around); Enter adds the highlighted row.
+    exMove(delta) {
+      const n = this.returnPopup.exResults.length;
+      if (!n) return;
+      let i = this.returnPopup.exHighlight + delta;
+      if (i < 0) i = n - 1;
+      if (i >= n) i = 0;
+      this.returnPopup.exHighlight = i;
+    },
+    exEnter() {
+      const r = this.returnPopup.exResults;
+      if (!r.length) return;
+      const i = this.returnPopup.exHighlight >= 0 ? this.returnPopup.exHighlight : 0;
+      if (r[i]) this.exAddItem(r[i]);
+    },
+    // Available stock for a product (null = service / non-stock-tracked → no cap, no badge).
+    exStockOf(p) {
+      if (p.product_type === "is_service" || !p.manage_stock) return null;
+      const r = parseFloat(this.remainingStock(p));
+      return isNaN(r) ? null : r;
+    },
+    exStockText(p) {
+      if (p.product_type === "is_service" || !p.manage_stock) return "";
+      return this.stockLabel(p);   // "N in stock" / "Out of stock"
+    },
+    exAddItem(p) {
+      // Block a stock-managed product that has nothing left.
+      if (this.isOutOfStock(p)) {
+        this.makeToast("warning", (p.name || "This product") + " is out of stock — can't add it.", "Exchange");
+        return;
+      }
+      // Merge into an existing new-item line (same product + variant) instead of duplicating it,
+      // capping at the available stock with a notification.
+      const vid = p.product_variant_id || null;
+      const stock = this.exStockOf(p);
+      const found = this.returnPopup.exItems.find(x => x.product_id === p.id && (x.product_variant_id || null) === vid);
+      if (found) {
+        const next = (parseFloat(found.quantity) || 0) + 1;
+        if (found.stock != null && next > found.stock) {
+          this.makeToast("warning", "Only " + found.stock + " in stock for " + found.name + ".", "Exchange");
+        } else { found.quantity = next; }
+      } else {
+        this.returnPopup.exItems.push({
+          product_id: p.id, product_variant_id: vid, code: p.code, name: p.name,
+          Unit_price: parseFloat(p.Unit_price) || 0,
+          tax_percent: parseFloat(p.tax_percent) || 0, tax_method: String(p.tax_method || "1"),
+          sale_unit_id: p.sale_unit_id || null, quantity: 1, stock: stock,
+        });
+      }
+      this.returnPopup.exSearch = ""; this.returnPopup.exResults = []; this.returnPopup.exHighlight = -1;
+    },
+    // Normalise the typed "Paying now" to a clean 2-decimal string (clamped 0..net) on blur.
+    exFormatPayNow() {
+      const v = this.returnPopup.exPayNow;
+      if (v === null || v === "" || isNaN(parseFloat(v))) { this.returnPopup.exPayNow = null; return; }
+      this.returnPopup.exPayNow = Math.max(0, Math.min(parseFloat(v), this.exNet)).toFixed(2);
+    },
+    exClampQty(it) {
+      let q = parseFloat(it.quantity); if (isNaN(q) || q < 1) q = 1;
+      if (it.stock != null && q > it.stock) {
+        q = it.stock;
+        this.makeToast("warning", "Only " + it.stock + " in stock for " + it.name + ".", "Exchange");
+      }
+      it.quantity = q;
+    },
+    exBump(it, d) {
+      let q = Math.max(1, (parseFloat(it.quantity) || 1) + d);
+      if (it.stock != null && q > it.stock) {
+        this.makeToast("warning", "Only " + it.stock + " in stock for " + it.name + ".", "Exchange");
+        q = it.stock;
+      }
+      it.quantity = q;
+    },
+    exRemove(i) { this.returnPopup.exItems.splice(i, 1); },
+    submitExchange() {
+      if (this.returnPopup.submitting || !this.exValid) return;
+      const sr = this.returnPopup.sale_return;
+      // Returned lines (qty>0). Backend recomputes every total — these fields match its expected shape.
+      const retLines = this.returnPopup.details.filter(d => (parseFloat(d.quantity) || 0) > 0).map(d => ({
+        quantity: d.quantity, Unit_price: d.Unit_price, sale_unit_id: d.sale_unit_id,
+        tax_percent: d.tax_percent, tax_method: d.tax_method, discount: d.discount || 0,
+        discount_Method: d.discount_Method || "2", product_id: d.product_id,
+        product_variant_id: d.product_variant_id || null, subtotal: d.subtotal,
+        imei_number: d.imei_number || null, code: d.code,
+      }));
+      const saleLines = this.returnPopup.exItems.map(it => ({
+        quantity: it.quantity, Unit_price: it.Unit_price, sale_unit_id: it.sale_unit_id,
+        tax_percent: it.tax_percent, tax_method: it.tax_method, discount: 0, discount_Method: "1",
+        product_id: it.product_id, product_variant_id: it.product_variant_id || null,
+        code: it.code, name: it.name, keep_stock: 0, imei_number: null,
+      }));
+      const net = this.exNet;
+      // Positive net → collect (possibly partial, rest becomes a due); negative → refund the full |net|.
+      const settleAmt = net > 0 ? this.exPayNowVal : Math.abs(net);
+      const payload = {
+        client_id: sr.client_id,
+        warehouse_id: sr.warehouse_id,
+        sale_id: this.returnPopup.saleId,
+        date: new Date().toISOString().slice(0, 10),
+        return: retLines.length ? { notes: "Exchange from Quick Sale", details: retLines } : { details: [] },
+        sale: { GrandTotal: this.exNewTotal, tax_rate: 0, TaxNet: 0, tax_amount: 0, discount: 0,
+                discount_percentage: 0, shipping: 0, notes: "Exchange from Quick Sale", details: saleLines },
+        settlement: {
+          direction: net > 0 ? "collect" : (net < 0 ? "refund" : "none"),
+          amount: settleAmt, method: this.returnPopup.exMethod, account_id: this.returnPopup.exAccount || null,
+        },
+      };
+      // Snapshot the lines/money NOW so the receipt is accurate even after we clear the popup.
+      const returnedSnap = this.returnPopup.details.filter(d => (parseFloat(d.quantity) || 0) > 0)
+        .map(d => ({ name: d.name, code: d.code, qty: parseFloat(d.quantity) || 0, amount: parseFloat(d.subtotal) || 0 }));
+      const boughtSnap = this.returnPopup.exItems
+        .map(it => ({ name: it.name, code: it.code, qty: parseFloat(it.quantity) || 0, amount: this.exLineTotal(it) }));
+      const snap = {
+        parentRef: this.returnPopup.saleRef, R: this.returnPopup.grand, N: this.exNewTotal, net,
+        direction: net > 0 ? "collect" : (net < 0 ? "refund" : "none"),
+        payNow: settleAmt, remaining: this.exRemaining, refund: net < 0 ? Math.abs(net) : 0,
+        method: this.returnPopup.exMethod, returned: returnedSnap, bought: boughtSnap,
+      };
+      this.returnPopup.submitting = true;
+      axios.post("pos/exchange", payload).then(({ data }) => {
+        this.makeToast("success", "Exchange completed for " + this.returnPopup.saleRef + ".", "Exchange");
+        this.returnPopup.allowClose = true;   // processed → no "discard?" prompt on close
+        this.$bvModal.hide("qs_return_popup");
+        this.returnPopup.open = false;
+        this.fetchSalesLookup();
+        this.openExchangeReceipt(snap, data || {});
+      }).catch((err) => {
+        const msg = (err && err.response && err.response.data && err.response.data.message) || "Could not complete the exchange.";
+        this.makeToast("danger", msg, "Exchange");
+      }).then(() => { this.returnPopup.submitting = false; });
+    },
+    // Build + show the combined exchange receipt (returned − / bought + / money). Uses the backend's
+    // authoritative refs + paid/due where available, falling back to the pre-post snapshot.
+    openExchangeReceipt(snap, data) {
+      // Prefer the backend's authoritative cash figures (they may be capped) over the local snapshot.
+      const refund = data.cash_refund != null ? parseFloat(data.cash_refund) : snap.refund;
+      const payNow = data.cash_collected != null ? parseFloat(data.cash_collected) : snap.payNow;
+      const remaining = snap.direction === "collect" ? Math.max(0, Math.abs(snap.net) - payNow) : 0;
+      this.exReceipt = {
+        open: true,
+        ref: data.sale_ref || data.return_ref || snap.parentRef,
+        saleRef: data.sale_ref || "", returnRef: data.return_ref || "",
+        date: new Date().toLocaleString(),
+        returned: snap.returned, bought: snap.bought,
+        R: snap.R, N: snap.N, net: snap.net, direction: snap.direction,
+        payNow: payNow, remaining: remaining, refund: refund, method: snap.method,
+      };
+      this.$bvModal.show("qs_exchange_receipt");
+    },
+    printExchangeReceipt() {
+      const el = this.$refs.exReceiptBody;
+      if (!el) { window.print(); return; }
+      const w = window.open("", "_blank", "width=380,height=640");
+      w.document.write('<html><head><title>Exchange Receipt</title><style>'
+        + 'body{font-family:monospace;font-size:12px;padding:10px;color:#000}'
+        + 'h4{text-align:center;margin:4px 0}table{width:100%;border-collapse:collapse}'
+        + 'td{padding:2px 0;vertical-align:top}.r{text-align:right}.minus{color:#000}'
+        + 'hr{border:none;border-top:1px dashed #000;margin:6px 0}.net{font-weight:bold;font-size:14px}'
+        + '</style></head><body>' + el.innerHTML + '</body></html>');
+      w.document.close(); w.focus(); setTimeout(() => { w.print(); w.close(); }, 250);
+    },
+    // Guard: if the cashier has entered return quantities or added exchange items, confirm before
+    // the popup closes (Cancel / X / Esc / backdrop). Yes → discard & close; No → keep editing.
+    onReturnPopupHide(bvModalEvt) {
+      if (this.returnPopup.allowClose) return;   // a confirmed discard, or a successful submit
+      const dirty = this.returnCount() > 0 || this.returnPopup.exItems.length > 0;
+      if (!dirty) return;
+      bvModalEvt.preventDefault();
+      this.$bvModal.msgBoxConfirm("You've entered return / exchange items that haven't been processed. Discard and close?", {
+        title: "Discard this return / exchange?",
+        okTitle: "Yes, discard", okVariant: "danger",
+        cancelTitle: "No, keep editing", centered: true,
+      }).then(ok => {
+        if (ok) { this.returnPopup.allowClose = true; this.$bvModal.hide("qs_return_popup"); }
+      }).catch(() => {});
+    },
+    // Ignore this sale → just drop it from the current list view (no action taken on the sale).
+    ignoreSaleRow(row) {
+      this.salesLookup.rows = this.salesLookup.rows.filter((s) => s.id !== row.id);
+    },
+    closeSalesLookup() {
+      this.salesLookup.open = false;
+      this.$bvModal.hide("qs_sales_lookup");
+    },
     runAction(action) {
       // Any action other than confirm cancels a pending "next Enter opens payment".
       if (action !== "confirm") this.payArmed = false;
@@ -2614,6 +4223,7 @@ export default {
         case "focus_method":        this.focusMethod(); break;
         case "discard_bill":        this.askDiscardBill(); break;
         case "send_whatsapp":       this.sendLastWhatsApp(); break;
+        case "return_sale":         this.openSalesLookup(); break;
       }
     },
     // Ctrl+M: jump to the payment Method dropdown (opens it where supported). Arrow ↑/↓ change
@@ -2696,7 +4306,13 @@ export default {
     // (possibly different-tenant) user on this browser can never load into this session.
     try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
     await this.GetElementsPos();
-    if (!this.restore()) { this.bills = [this.emptyBill("Bill 1")]; this.activeIndex = 0; }
+    // EDIT MODE: ?edit=<id> → load that existing sale into a single bill instead of the
+    // normal held-bills restore. Everything else (search, add, tax/discount) works as usual.
+    const editId = this.$route.query.edit || this.$route.params.id;
+    if (editId) {
+      this.bills = [this.emptyBill("Bill 1")]; this.activeIndex = 0;
+      await this.loadForEdit(editId);
+    } else if (!this.restore()) { this.bills = [this.emptyBill("Bill 1")]; this.activeIndex = 0; }
     else this.bills.forEach(b => { if (!b.sale.warehouse_id) b.sale.warehouse_id = this.defaultWarehouse; if (!b.sale.client_id) b.sale.client_id = this.defaultClient; });
     this.loadProducts();
     this.CaclulTotal();
@@ -2786,6 +4402,10 @@ export default {
 .qs-invoice-details .qs-field { flex:1; min-width:150px; }
 .qs-invoice-details .qs-wide { flex-basis:100%; }
 .qs-invoice-details .qs-label { font-size:11px; margin-bottom:2px; }
+.qs-savecust { display:flex; align-items:center; }
+.qs-savecust-lbl { display:flex; align-items:center; gap:7px; margin:0; font-size:13px; font-weight:600; color:#3b4252; cursor:pointer; }
+.qs-savecust-lbl input { width:16px; height:16px; }
+.qs-savecust-hint { color:#d98200; font-weight:600; }
 .qs-input { width:100%; height:30px; border:1px solid #e2e4ee; border-radius:8px; padding:0 10px; outline:none; font-size:13px; }
 .qs-input:focus { border-color:#7c4dff; box-shadow:0 0 0 3px rgba(124,77,255,.1); }
 
@@ -3024,9 +4644,26 @@ export default {
 .qs2-adjust input { width:90px; border:1px solid #e2e4ee; border-radius:6px; padding:5px 8px; font-size:13px; }
 .qs2-disc-row { display:inline-flex; align-items:center; gap:5px; }
 .qs2-pct-suffix { color:#8a8fa3; font-size:13px; }
+.qs2-unit-btn { border:1px solid #d7d9e2; background:#f3f4f8; color:#5a5f73; border-radius:5px; min-width:30px; height:28px; padding:0 7px; font-size:13px; font-weight:600; cursor:pointer; line-height:1; }
+.qs2-unit-btn:hover { background:#e9ebf2; }
+/* Static "%" indicator for Tax/Discount (percentage-only — no PKR toggle). */
+.qs2-unit-btn.qs2-unit-static { cursor:default; display:inline-flex; align-items:center; justify-content:center; }
+.qs2-unit-btn.qs2-unit-static:hover { background:#f3f4f8; }
 .qs2-disc-cap { display:block; font-size:10px; color:#9a9aad; margin-top:3px; }
 .qs2-breakdown { display:flex; flex-direction:column; gap:2px; font-size:12px; color:#6b6b80; min-width:170px; }
 .qs2-breakdown > div { display:flex; justify-content:space-between; gap:20px; font-variant-numeric:tabular-nums; }
+/* ---- Edit-mode badge + action bar ---- */
+.qs2-edit-badge { display:inline-flex; align-items:center; height:34px; padding:0 14px; border-radius:17px;
+  background:#efe9ff; color:#6b3df5; font-weight:700; font-size:13px; }
+.qs2-editbar { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;
+  margin-top:12px; padding:14px 16px; border:1px solid #e2def5; border-radius:14px; background:#faf8ff; }
+.qs2-edit-note { color:#6a6f82; font-size:13px; }
+.qs2-edit-actions { display:flex; gap:10px; }
+.qs2-edit-cancel { border:1px solid #d7d9e2; background:#fff; color:#5a5f73; border-radius:10px; height:44px; padding:0 20px; font-weight:700; cursor:pointer; }
+.qs2-edit-cancel:hover { background:#f3f4f8; }
+.qs2-edit-save { border:none; background:#6b3df5; color:#fff; border-radius:10px; height:44px; padding:0 26px; font-weight:800; font-size:15px; cursor:pointer; }
+.qs2-edit-save:hover { background:#5a2fe0; }
+.qs2-edit-save:disabled { opacity:.5; cursor:not-allowed; }
 .qs2-grand { display:flex; flex-direction:column; align-items:flex-end; }
 .qs2-grand span { font-size:12px; color:#8a8fa3; font-weight:700; letter-spacing:.5px; }
 .qs2-grand strong { font-size:28px; font-weight:800; color:#2b2b3a; font-variant-numeric:tabular-nums; }
@@ -3044,6 +4681,11 @@ export default {
 .qs2-pay-input.is-credit { border-color:#f39c12; box-shadow:0 0 0 3px rgba(243,156,18,.15); }
 .qs2-pay-warn { display:block; margin-top:4px; color:#e53935; font-size:11px; font-weight:600; }
 .qs2-pay-warn.qs2-pay-credit { color:#d98200; }
+.qs2-pay-proof-field { max-width:260px; }
+.qs2-pay-proof-strip { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.qs2-pay-proof-thumb { position:relative; display:inline-block; }
+.qs2-pay-proof-thumb img { height:54px; width:auto; max-width:90px; object-fit:cover; border:1px solid #d5d0ee; border-radius:8px; cursor:zoom-in; display:block; }
+.qs2-pay-proof-x { position:absolute; top:-7px; right:-7px; width:18px; height:18px; line-height:16px; text-align:center; border:0; border-radius:50%; background:#e53935; color:#fff; font-size:13px; font-weight:700; cursor:pointer; padding:0; }
 .qs2-proof { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:8px; }
 .qs2-proof-pick { display:inline-flex; align-items:center; gap:6px; cursor:pointer; font-size:12px; font-weight:600; color:#7c4dff; background:rgba(124,77,255,.08); border:1px dashed #b9a6ff; border-radius:8px; padding:5px 10px; }
 .qs2-proof-count { font-size:11px; color:#1f9d55; font-weight:600; }
@@ -3057,6 +4699,65 @@ export default {
 .qs2-pay-btn.qs2-pay-credit-btn { background:linear-gradient(90deg,#f0a132,#e08e12); }
 .qs2-dues-btn { background:rgba(243,156,18,.12); color:#d98200; border:1px solid rgba(243,156,18,.4); border-radius:8px; padding:4px 12px; font-size:12px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:6px; }
 .qs2-dues-btn:disabled { opacity:.45; cursor:not-allowed; }
+.qs2-msale-btn { background:#fff; color:#5a33e6; border:1px solid rgba(255,255,255,.75); border-radius:8px; padding:5px 12px; font-size:12px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:7px; box-shadow:0 1px 5px rgba(0,0,0,.14); animation: qsMsalePulse 1.8s ease-in-out infinite; }
+.qs2-msale-btn:hover { background:#f4f1ff; }
+.qs2-msale-badge { background:#ff4d4f; color:#fff; border-radius:11px; min-width:19px; height:19px; line-height:19px; text-align:center; padding:0 6px; font-size:11px; font-weight:800; }
+@keyframes qsMsalePulse { 0%,100% { box-shadow:0 0 0 0 rgba(255,77,79,.0), 0 1px 5px rgba(0,0,0,.14); } 50% { box-shadow:0 0 0 5px rgba(255,77,79,.22), 0 1px 5px rgba(0,0,0,.14); } }
+/* Sales popup (Alt+R) */
+.qs2-sl-filters { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+.qs2-sl-search { flex:1 1 240px; min-width:180px; }
+.qs2-sl-date { flex:0 0 160px; }
+.qs2-sl-pay { flex:0 0 150px; }
+.qs2-sl-table th { font-size:11px; text-transform:uppercase; color:#8a94a6; white-space:nowrap; }
+.qs2-sl-table td { vertical-align:middle; }
+.qs2-sl-foot { display:flex; align-items:center; justify-content:space-between; margin-top:10px; }
+.qs2-sl-pager { display:flex; align-items:center; }
+/* Invoice print popup */
+.qs2-print-bar { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:6px; margin-bottom:10px; padding-bottom:10px; border-bottom:1px solid #e6e6ef; }
+.qs2-print-paper { width:auto; display:inline-block; }
+/* Return popup */
+.qs2-ret-table th { font-size:11px; text-transform:uppercase; color:#8a94a6; }
+.qs2-ret-table td { vertical-align:middle; }
+.qs2-ret-qty { display:inline-flex; align-items:center; gap:6px; }
+.qs2-ret-qty input { width:70px; }
+.qs2-ret-foot { display:flex; align-items:flex-end; justify-content:space-between; gap:12px; margin-top:12px; padding-top:12px; border-top:1px solid #e6e6ef; flex-wrap:wrap; }
+.qs2-ret-total { font-size:16px; margin-top:4px; }
+.qs2-ret-total strong { color:#dc3545; font-size:19px; }
+.qs2-ret-confirm-q { display:block; color:#8a4b00; font-size:12.5px; margin-bottom:8px; max-width:420px; }
+/* ---- Exchange section inside the Return popup ---- */
+.qs2-ex-section { margin-top:14px; padding-top:12px; border-top:1px dashed #d7d9e3; }
+.qs2-ex-head { font-weight:700; font-size:13px; margin-bottom:8px; color:#3b4252; }
+.qs2-ex-search { position:relative; }
+.qs2-ex-results { position:absolute; z-index:20; left:0; right:0; margin:2px 0 0; padding:4px 0; list-style:none; background:#fff; border:1px solid #e0e2ec; border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.1); max-height:240px; overflow:auto; }
+.qs2-ex-results li { padding:7px 12px; cursor:pointer; font-size:13px; }
+.qs2-ex-results li:hover, .qs2-ex-results li.qs2-ex-active { background:#eef1fb; }
+.qs2-ex-results li.qs2-ex-oos { opacity:.6; }
+.qs2-ex-stk { font-size:11px; color:#1e7e34; margin-left:8px; }
+.qs2-ex-stk.out { color:#dc3545; }
+.qs2-ex-stkin { color:#1e7e34; }
+.qs2-ex-stkin.out { color:#dc3545; }
+.qs2-ex-settle { margin-top:10px; background:#f7f8fc; border-radius:8px; padding:10px 14px; }
+.qs2-ex-row { display:flex; justify-content:space-between; font-size:13px; padding:2px 0; }
+.qs2-ex-net { font-weight:800; font-size:16px; margin-top:4px; padding-top:6px; border-top:1px solid #e6e6ef; }
+.qs2-ex-net.collect span:last-child { color:#1e7e34; }
+.qs2-ex-net.refund span:last-child { color:#dc3545; }
+.qs2-ex-pay { display:flex; gap:8px; margin-top:8px; align-items:center; }
+.qs2-ex-paynow { display:flex; align-items:center; gap:6px; }
+.qs2-ex-paynow label { margin:0; font-size:12px; color:#3b4252; white-space:nowrap; }
+.qs2-ex-paynow input { width:120px; }
+.qs2-ex-remain { margin-left:auto; font-size:13px; text-align:right; }
+.qs2-ex-remain.due strong { color:#d98200; }
+/* ---- Exchange receipt ---- */
+.qs2-rcpt { font-family:"DejaVu Sans Mono", monospace; font-size:12.5px; color:#1f2430; }
+.qs2-rcpt h4 { text-align:center; font-size:14px; letter-spacing:1px; margin:0 0 6px; }
+.qs2-rcpt-meta { text-align:center; font-size:11.5px; }
+.qs2-rcpt hr { border:none; border-top:1px dashed #adb3c2; margin:7px 0; }
+.qs2-rcpt-tbl { width:100%; border-collapse:collapse; }
+.qs2-rcpt-tbl td { padding:2px 0; vertical-align:top; }
+.qs2-rcpt-tbl td.r { text-align:right; white-space:nowrap; padding-left:8px; }
+.qs2-rcpt-tbl td.minus { color:#c0392b; }
+.qs2-rcpt-sec { font-weight:700; text-transform:uppercase; font-size:11px; color:#6b7280; padding-top:6px; }
+.qs2-rcpt-tbl tr.net td { font-weight:800; font-size:14px; border-top:1px solid #e6e6ef; padding-top:5px; }
 .qs2-dues-summary { display:flex; justify-content:space-between; align-items:center; background:rgba(243,156,18,.1); border-radius:8px; padding:10px 14px; margin-bottom:12px; font-weight:600; }
 .qs2-dues-summary strong { font-size:20px; color:#d98200; }
 .qs2-dues-table th { font-size:11px; text-transform:uppercase; color:#8a94a6; }
@@ -3185,4 +4886,11 @@ export default {
   /* ---- Invoice details: one field per row ---- */
   .qs-invoice-details .qs-field { flex:1 1 100%; }
 }
+</style>
+
+<!-- Non-scoped: targets the BootstrapVue-generated .modal-dialog (dialog-class), which a scoped
+     rule can't reach. Widens the Sales Print/Return popup so its action buttons never clip. -->
+<style>
+.qs2-sl-dialog { max-width: 1180px; width: 95vw; }
+@media (max-width: 1240px) { .qs2-sl-dialog { width: 96vw; } }
 </style>

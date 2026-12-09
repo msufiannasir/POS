@@ -190,6 +190,8 @@ class SettingsController extends Controller
             'show_phone'     => $request['show_phone'],
             'show_address'   => $request['show_address'],
             'products_per_page'   => $request['products_per_page'],
+            // Allow Negative Stock / Sales — sell past available stock (stock may go negative).
+            'allow_negative_stock' => ($request['allow_negative_stock'] == '1' || $request['allow_negative_stock'] == 'true') ? 1 : 0,
             'is_printable'   => $is_printable,
             'show_Warehouse' => $show_Warehouse,
             'invoice_paper_size' => in_array($request['invoice_paper_size'], ['A4','80mm','58mm']) ? $request['invoice_paper_size'] : 'A4',
@@ -200,6 +202,20 @@ class SettingsController extends Controller
             'payqr_bank'           => $request['payqr_bank'] ?: null,
             'payqr_raast'          => $request['payqr_raast'] ?: null,
             'payqr_default_method' => $payqr_default,
+            // FBR Invoice section (display-only): toggle + reg number + verify text + show flags.
+            'fbr_enabled'      => ($request['fbr_enabled'] == '1' || $request['fbr_enabled'] == 'true') ? 1 : 0,
+            'fbr_reg_number'   => $request['fbr_reg_number'] ?: null,
+            'fbr_verify_text'  => $request['fbr_verify_text'] ?: null,
+            'fbr_show_qr'      => ($request['fbr_show_qr'] == '1' || $request['fbr_show_qr'] == 'true') ? 1 : 0,
+            'fbr_show_barcode' => ($request['fbr_show_barcode'] == '1' || $request['fbr_show_barcode'] == 'true') ? 1 : 0,
+            // FBR Digital Invoicing (real-time) connection settings — Stage 1 (config only).
+            'fbr_di_enabled'     => ($request['fbr_di_enabled'] == '1' || $request['fbr_di_enabled'] == 'true') ? 1 : 0,
+            'fbr_di_environment' => in_array($request['fbr_di_environment'], ['sandbox', 'production']) ? $request['fbr_di_environment'] : 'sandbox',
+            'fbr_di_token'       => $request['fbr_di_token'] ?: null,
+            'fbr_di_seller_ntn'  => $request['fbr_di_seller_ntn'] ?: null,
+            'fbr_di_seller_strn' => $request['fbr_di_seller_strn'] ?: null,
+            'fbr_di_pos_id'      => $request['fbr_di_pos_id'] ?: null,
+            'fbr_di_default_tax_rate' => is_numeric($request['fbr_di_default_tax_rate']) ? $request['fbr_di_default_tax_rate'] : 0,
         ];
 
         // Pay-by-QR images: each method may carry a freshly-uploaded QR image (base64 data

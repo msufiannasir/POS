@@ -105,7 +105,7 @@
                       class="autocomplete-input" />
                     </div>
                     <ul class="autocomplete-result-list" v-show="focused && product_filter.length">
-                      <li class="autocomplete-result" :class="{ 'ac-active': i === hlIndex }"
+                      <li class="autocomplete-result" ref="resultItems" :class="{ 'ac-active': i === hlIndex }"
                         v-for="(product_fil, i) in product_filter" :key="i"
                         @mouseenter="hlIndex = i"
                         @mousedown="SearchProduct(product_fil)">{{getResultValue(product_fil)}}</li>
@@ -116,7 +116,7 @@
                   <i class="i-Receipt-4"></i> Scan Bill
                 </button>
                 <bill-scanner ref="billScanner" :products="products" mode="purchase"
-                  :currency-sym="currentUser.currency" @confirm="onBillScanned" />
+                  :currency-sym="currentUser.currency" @confirm="onBillScanned" @closed="billScanOpen = false" />
                 </b-col>
 
 
@@ -750,6 +750,7 @@ import NProgress from "nprogress";
 import { saveOfflinePurchase } from "../../../../offline/purchaseOffline";
 import offlineDb from "../../../../offline/offlineDb";
 import BillScanner from "../../../../components/BillScanner.vue";
+import { smartSearch, isBarcodeTerm } from "../../../../utils/smartSearch";
 
 export default {
   components: { BillScanner },
@@ -760,6 +761,7 @@ export default {
     return {
       focused: false,
       timer:null,
+      billScanOpen: false,   // a Bill Scanner review modal is open (manual or pushed from the phone)
       // Inline quick-add (Supplier / Warehouse) popup state.
       newSupplier: { name: "", phone: "", email: "", city: "", adresse: "" },
       newWarehouse: { name: "", mobile: "", city: "" },
@@ -982,7 +984,28 @@ export default {
         this.makeToast("warning", "Select a warehouse first.", "Scan bill");
         return;
       }
-      if (this.$refs.billScanner) this.$refs.billScanner.open();
+      if (this.$refs.billScanner) { this.billScanOpen = true; this.$refs.billScanner.open(); }
+    },
+    // A paired phone scanned a bill for Purchase → pull the pending items and open the review
+    // (the AI read already happened on the phone). Polled while this page is open; best-effort.
+    billPull() {
+      if (!this.isOnline || !this.$featureOn("bill_scanner")) return;
+      if (this.billScanOpen || !this.$refs.billScanner) return;
+      axios.get("bill-pull", { params: { target: "purchase" } }).then(({ data }) => {
+        const bill = data && data.bill;
+        if (!bill || !bill.items || !bill.items.length) return;
+        this.billScanOpen = true;
+        this.$refs.billScanner.openWith(bill.items, "");
+        this.makeToast("success", "Bill scanned on the phone — review the items.", "Scan bill");
+      }).catch(() => {});
+    },
+    startBillPull() {
+      this.stopBillPull();
+      if (!this.$featureOn("bill_scanner")) return;
+      this._billPullTimer = setInterval(() => this.billPull(), 4000);
+    },
+    stopBillPull() {
+      if (this._billPullTimer) { clearInterval(this._billPullTimer); this._billPullTimer = null; }
     },
     // Auto-open when arriving from the menu "Scan → New Purchase" link (?scan=1).
     maybeAutoScan() {
@@ -1374,6 +1397,11 @@ export default {
       if (!this.product_filter.length) return;
       const n = this.product_filter.length;
       this.hlIndex = ((this.hlIndex + dir) % n + n) % n;
+      // Keep the highlighted row visible as you arrow up/down.
+      this.$nextTick(() => {
+        const el = this.$refs.resultItems && this.$refs.resultItems[this.hlIndex];
+        if (el && el.scrollIntoView) el.scrollIntoView({ block: "nearest" });
+      });
     },
     selectHl() {
       if (this.product_filter.length) {
@@ -1402,35 +1430,26 @@ export default {
             this.timer = null;
       }
 
-      if (this.search_input.length < 2) {
+      // Search on a SINGLE letter, snappy debounce + null-safe filters — same as Quick Sale.
+      if (this.search_input.length < 1) {
 
         return this.product_filter= [];
       }
       if (this.purchase.warehouse_id != "" &&  this.purchase.warehouse_id != null) {
         this.timer = setTimeout(() => {
-          const product_filter = this.products.filter(product => product.code === this.search_input || product.barcode.includes(this.search_input));
-            if(product_filter.length === 1){
-                this.SearchProduct(product_filter[0])
-            }else{
-                this.product_filter=  this.products.filter(product => {
-                  return (
-                    product.name.toLowerCase().includes(this.search_input.toLowerCase()) ||
-                    product.code.toLowerCase().includes(this.search_input.toLowerCase()) ||
-                    product.barcode.toLowerCase().includes(this.search_input.toLowerCase())
-                    );
-                });
-                this.hlIndex = 0;   // reset keyboard highlight to the first result
-
-                // Check if product_filter is empty and show alert
-                if (this.product_filter.length <= 0) {
-                  this.makeToast(
-                    "warning",
-                    "Product Not Found",
-                    "Warning"
-                  );
-                }
-            }
-        }, 800);
+          const term = (this.search_input || "").trim();
+          // Auto-add ONLY for a real barcode scan (pure digits, exact match).
+          if (isBarcodeTerm(term)) {
+            const exact = this.products.filter(p => p.code === term || p.barcode === term);
+            if (exact.length === 1) { this.SearchProduct(exact[0]); return; }
+          }
+          // Smart, order-independent, typo-tolerant search.
+          this.product_filter = smartSearch(this.products, this.search_input, 60);
+          this.hlIndex = 0;   // reset keyboard highlight to the first result
+          if (this.product_filter.length <= 0) {
+            this.makeToast("warning", "Product Not Found", "Warning");
+          }
+        }, 250);
       } else {
         this.makeToast(
           "warning",
@@ -1879,6 +1898,12 @@ export default {
   //-----------------------------  Created function-------------------
   created() {
     this.GetElements();
+  },
+  mounted() {
+    this.startBillPull();
+  },
+  beforeDestroy() {
+    this.stopBillPull();
   }
 };
 </script>

@@ -728,23 +728,24 @@ export default {
             this.timer = null;
       }
 
-      if (this.search_input.length < 2) {
+      // Search on a SINGLE letter, snappy debounce + null-safe filters — same as Quick Sale.
+      if (this.search_input.length < 1) {
 
         return this.product_filter= [];
       }
       if (this.purchase.warehouse_id != "" &&  this.purchase.warehouse_id != null) {
         this.timer = setTimeout(() => {
-          const product_filter = this.products.filter(product => product.code === this.search_input || product.barcode.includes(this.search_input));
-            if(product_filter.length === 1){
-                this.SearchProduct(product_filter[0])
+          const term = this.search_input;
+          const exact = this.products.filter(product => product.code === term || (product.barcode && product.barcode.includes(term)));
+            if(exact.length === 1){
+                this.SearchProduct(exact[0])
             }else{
-                this.product_filter=  this.products.filter(product => {
-                  return (
-                    product.name.toLowerCase().includes(this.search_input.toLowerCase()) ||
-                    product.code.toLowerCase().includes(this.search_input.toLowerCase()) ||
-                    product.barcode.toLowerCase().includes(this.search_input.toLowerCase())
-                    );
-                });
+                const t = term.toLowerCase();
+                this.product_filter = this.products.filter(product =>
+                    (product.name && product.name.toLowerCase().includes(t)) ||
+                    (product.code && product.code.toLowerCase().includes(t)) ||
+                    (product.barcode && product.barcode.toLowerCase().includes(t))
+                );
 
                 // Check if product_filter is empty and show alert
                 if (this.product_filter.length <= 0) {
@@ -755,7 +756,7 @@ export default {
                   );
                 }
             }
-        }, 800);
+        }, 250);
       } else {
         this.makeToast(
           "warning",

@@ -191,6 +191,7 @@ class QuotationsController extends BaseController
             $order->TaxNet = $request->TaxNet;
             $order->discount = $request->Discount;
             $order->shipping = $request->shipping;
+            $order->carriage_fee = $request->carriage_fee ?: 0;
             $order->notes = $request->notes;
             $order->user_id = Auth::user()->id;
 
@@ -349,6 +350,7 @@ class QuotationsController extends BaseController
                 'date' => $request['date'],
                 'discount' => $request['discount'],
                 'shipping' => $request['shipping'],
+                'carriage_fee' => $request['carriage_fee'] ?: 0,
                 'GrandTotal' => $request['GrandTotal'],
             ]);
 
@@ -460,6 +462,7 @@ class QuotationsController extends BaseController
         $quote['statut'] = $quotation_data->statut;
         $quote['discount'] = $quotation_data->discount;
         $quote['shipping'] = $quotation_data->shipping;
+        $quote['carriage_fee'] = $quotation_data->carriage_fee;
         $quote['tax_rate'] = $quotation_data->tax_rate;
         $quote['TaxNet'] = $quotation_data->TaxNet;
         $quote['client_name'] = $quotation_data['client']->name;
@@ -594,6 +597,7 @@ class QuotationsController extends BaseController
         $quote['discount_percentage'] = 0; // Calculate if needed
         $quote['paid_amount'] = 0; // Quotations don't have paid amount typically
         $quote['shipping'] = number_format($Quotation->shipping, 2, '.', '');
+        $quote['carriage_fee'] = number_format($Quotation->carriage_fee ?: 0, 2, '.', '');
         $quote['statut'] = $Quotation->statut;
         $quote['Ref'] = $Quotation->Ref;
         $quote['date'] = $Quotation->date;
@@ -732,6 +736,7 @@ class QuotationsController extends BaseController
         $quote['discount_percentage'] = 0;
         $quote['paid_amount'] = 0;
         $quote['shipping'] = number_format($Quotation->shipping, 2, '.', '');
+        $quote['carriage_fee'] = number_format($Quotation->carriage_fee ?: 0, 2, '.', '');
         $quote['statut'] = $Quotation->statut;
         $quote['Ref'] = $Quotation->Ref;
         $quote['date'] = $Quotation->date;
@@ -908,6 +913,7 @@ class QuotationsController extends BaseController
         $quote['tax_rate'] = $Quotation->tax_rate;
         $quote['discount'] = $Quotation->discount;
         $quote['shipping'] = $Quotation->shipping;
+        $quote['carriage_fee'] = $Quotation->carriage_fee ?: 0;
         $quote['statut'] = $Quotation->statut;
         $quote['notes'] = $Quotation->notes;
          // Extreme Performance

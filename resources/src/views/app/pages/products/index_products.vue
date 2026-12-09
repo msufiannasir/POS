@@ -60,6 +60,24 @@
             {{ $t("import_products") }}
           </b-button>
           <router-link
+            class="btn-sm btn btn-outline-primary btn-icon m-1"
+            v-if="currentUserPermissions && currentUserPermissions.includes('products_add')"
+            to="/app/products/grid"
+            title="Add many products in an Excel-like grid"
+          >
+            <span class="ul-btn__icon"><i class="i-File-Horizontal-Text"></i></span>
+            <span class="ul-btn__text ml-1">Quick Products Entry</span>
+          </router-link>
+          <router-link
+            class="btn-sm btn btn-outline-success btn-icon m-1"
+            v-if="currentUserPermissions && currentUserPermissions.includes('products_edit')"
+            to="/app/products/update-prices"
+            title="Bulk-update prices from a file"
+          >
+            <span class="ul-btn__icon"><i class="i-Money-2"></i></span>
+            <span class="ul-btn__text ml-1">Update prices</span>
+          </router-link>
+          <router-link
             class="btn-sm btn btn-primary btn-icon m-1"
             v-if="currentUserPermissions && currentUserPermissions.includes('products_add')"
             to="/app/products/store"

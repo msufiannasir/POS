@@ -37,10 +37,11 @@ export default {
   },
 
   watch: {
-    // The moment we detect we're offline, leave any server-only page (e.g. the dashboard,
-    // which would hang forever) and go to the offline-capable POS.
+    // Net dropped WHILE the user is working → DON'T yank them away. They stay on whatever page
+    // they're on (offline reads serve the cached copy; the page shows its own "offline" state).
+    // (We only bounce to the offline POS on a FRESH load that STARTS offline — see mounted().)
     netOnline(v) {
-      if (v === false) this.redirectIfOfflineUnsupported();
+      // intentionally no redirect on going offline mid-session
     },
   },
 

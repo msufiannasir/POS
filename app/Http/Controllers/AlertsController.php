@@ -36,9 +36,121 @@ class AlertsController extends BaseController
             'unusual_returns'   => $this->unusualReturns($windowDays, $limit),
             'cash_mismatch'     => $this->cashMismatch($limit),
             'staff_activity'    => $this->staffActivity($limit),
+            'stock_changes'     => $this->stockChanges(20),
             'stock_mismatch'    => $this->stockMismatch($limit),
             'slow_movers'       => $this->slowMovers($slowDays, $limit),
+            'mobile_activity'   => $this->mobileActivity(),
         ]);
+    }
+
+    //------------- Stock changes by staff (who changed a product's quantity, old → new) -------------\\
+    // Sourced from the 'stock.change' activity written by ProductsController set_stock/add_stock.
+    private function stockChanges($limit)
+    {
+        if (!\Schema::hasTable('activity_logs')) {
+            return ['count' => 0, 'window_days' => 7, 'rows' => []];
+        }
+        $since = Carbon::now()->subDays(7);
+        $rows = DB::table('activity_logs as a')
+            ->leftJoin('users as u', 'u.id', '=', 'a.user_id')
+            ->where('a.company_id', Tenant::id())
+            ->where('a.action', 'stock.change')
+            ->where('a.created_at', '>=', $since)
+            ->orderByDesc('a.id')
+            ->limit($limit)
+            ->get(['a.description', 'a.meta', 'a.created_at', 'u.username as user']);
+
+        $out = [];
+        foreach ($rows as $r) {
+            $m = $r->meta ? json_decode($r->meta, true) : [];
+            $out[] = [
+                'user'        => $r->user ?: '—',
+                'description' => $r->description,
+                'old'         => isset($m['old']) ? (float) $m['old'] : null,
+                'new'         => isset($m['new']) ? (float) $m['new'] : null,
+                'delta'       => isset($m['delta']) ? (float) $m['delta'] : null,
+                'when'        => (string) $r->created_at,
+            ];
+        }
+        return ['count' => count($out), 'window_days' => 7, 'rows' => $out];
+    }
+
+    //------------- Bell badge: count of recent stock changes made by OTHER staff (notify the admin) -------------\\
+    public function stockChangesCount(Request $request)
+    {
+        $this->authorizeForUser($request->user('api'), 'view', Sale::class);
+        if (!\Schema::hasTable('activity_logs')) {
+            return response()->json(['count' => 0]);
+        }
+        $me    = optional($request->user('api'))->id;
+        $since = Carbon::now()->subHours(24);
+        $count = DB::table('activity_logs')
+            ->where('company_id', Tenant::id())
+            ->where('action', 'stock.change')
+            ->where('created_at', '>=', $since)
+            ->when($me, fn($q) => $q->where('user_id', '!=', $me))   // don't notify the admin of their own edits
+            ->count();
+        return response()->json(['count' => $count]);
+    }
+
+    //------------- Sales channel + mobile activity (phones vs the site/till) -------------\\
+    // Shows, for TODAY and the last 7 days: how many items/bills the phones scanned to the till,
+    // how many "Sell here" sales the phones completed (count + value), and how much was sold on the
+    // SITE till (= all completed sales minus the mobile ones). Sourced from mobile_activity_logs
+    // (written by the phone endpoints) + the sales table. All company-scoped.
+    private function mobileActivity()
+    {
+        $hasMobile = \Schema::hasTable('mobile_activity_logs');
+        $cid    = Tenant::id();
+        $today  = Carbon::today()->toDateString();
+        $week   = Carbon::now()->subDays(7)->toDateString();
+
+        // ---- mobile events (scans / bills / sell-here sales) from the phone activity log ----
+        $scanItems = ['today' => 0, 'week' => 0];
+        $scanBills = ['today' => 0, 'week' => 0];
+        $mobileSales = ['today' => ['count' => 0, 'total' => 0.0], 'week' => ['count' => 0, 'total' => 0.0]];
+        if ($hasMobile) {
+            $cnt = function ($type, $since) use ($cid) {
+                return (int) DB::table('mobile_activity_logs')->where('company_id', $cid)
+                    ->where('type', $type)->whereDate('created_at', '>=', $since)->count();
+            };
+            $scanItems = ['today' => $cnt('scan_add', $today), 'week' => $cnt('scan_add', $week)];
+            $scanBills = ['today' => $cnt('bill_scan', $today), 'week' => $cnt('bill_scan', $week)];
+            $sale = function ($since) use ($cid) {
+                $r = DB::table('mobile_activity_logs')->where('company_id', $cid)->where('type', 'sale')
+                    ->whereDate('created_at', '>=', $since)
+                    ->selectRaw('COUNT(*) as c, COALESCE(SUM(amount),0) as t')->first();
+                return ['count' => (int) $r->c, 'total' => round((float) $r->t, 2)];
+            };
+            $mobileSales = ['today' => $sale($today), 'week' => $sale($week)];
+        }
+
+        // ---- all completed sales on the shop (site + mobile), from the sales table ----
+        $allSale = function ($since) use ($cid) {
+            $r = DB::table('sales')->where('company_id', $cid)->whereNull('deleted_at')
+                ->where('statut', 'completed')->whereDate('date', '>=', $since)
+                ->selectRaw('COUNT(*) as c, COALESCE(SUM(GrandTotal),0) as t')->first();
+            return ['count' => (int) $r->c, 'total' => round((float) $r->t, 2)];
+        };
+        $totalToday = $allSale($today);
+        $totalWeek  = $allSale($week);
+
+        // ---- site till sales = all sales MINUS the mobile "Sell here" sales (never below 0) ----
+        $site = function ($total, $mobile) {
+            return [
+                'count' => max(0, $total['count'] - $mobile['count']),
+                'total' => round(max(0, $total['total'] - $mobile['total']), 2),
+            ];
+        };
+
+        return [
+            'enabled'      => $hasMobile,
+            'scan_items'   => $scanItems,                         // items scanned to the till from phones
+            'scan_bills'   => $scanBills,                         // bills photographed + pushed from phones
+            'mobile_sales' => $mobileSales,                       // phone "Sell here" sales (count + value)
+            'site_sales'   => ['today' => $site($totalToday, $mobileSales['today']), 'week' => $site($totalWeek, $mobileSales['week'])],
+            'total_sales'  => ['today' => $totalToday, 'week' => $totalWeek],
+        ];
     }
 
     //------------- #2 Stock mismatch: recent physical counts vs system -------------\\
@@ -103,6 +215,8 @@ class AlertsController extends BaseController
             'sale.restore'     => ['restored sale', 'restored sales'],
             'discount.large'   => ['big discount', 'big discounts'],
             'customer.delete'  => ['deleted customer', 'deleted customers'],
+            'product.delete'   => ['deleted product', 'deleted products'],
+            'purchase.delete'  => ['deleted purchase', 'deleted purchases'],
             'purchase.reorder' => ['reorder PO', 'reorder POs'],
         ];
 

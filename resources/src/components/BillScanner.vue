@@ -6,7 +6,7 @@
                              :currency-sym="currencySym" @confirm="onBillScanned" />
                this.$refs.billScanner.open()  -->
   <b-modal id="bill_scanner_modal" :title="titleText" size="xl" centered hide-footer
-           @hidden="reset">
+           @hidden="onHidden">
     <!-- STEP A — capture / upload -->
     <div v-if="!hasResult" class="bs-capture">
       <div v-if="loading" class="bs-loading">
@@ -122,6 +122,7 @@ export default {
       errorMsg: "",
       currency: "",
       rows: [],
+      scanId: null,   // id of the kept original-bill attachment (returned by extract)
     };
   },
   computed: {
@@ -137,6 +138,19 @@ export default {
       this.reset();
       this.$bvModal.show("bill_scanner_modal");
     },
+    // Seed pre-extracted items (e.g. from the paired phone's Scan Bill) and jump straight to the
+    // review step — the AI read already happened on the phone, so there's no photo step here.
+    openWith(items, currency, scanId) {
+      this.reset();
+      this.currency = currency || "";
+      this.scanId = scanId || null;
+      this.rows = (Array.isArray(items) ? items : []).map(it => this.buildRow(it));
+      this.hasResult = true;
+      this.$bvModal.show("bill_scanner_modal");
+      if (!this.rows.length) {
+        this.makeToast("warning", "No line items were found on the scanned bill.", "Scan bill");
+      }
+    },
     hide() {
       this.$bvModal.hide("bill_scanner_modal");
     },
@@ -146,6 +160,13 @@ export default {
       this.errorMsg = "";
       this.currency = "";
       this.rows = [];
+      this.scanId = null;
+    },
+    // Modal dismissed (confirm, cancel, or backdrop) — clear state + tell the host it closed so a
+    // background poll (phone Scan Bill) won't re-open over a review the cashier just finished.
+    onHidden() {
+      this.reset();
+      this.$emit("closed");
     },
     rescan() {
       this.hasResult = false;
@@ -178,6 +199,7 @@ export default {
             return;
           }
           this.currency = d.currency || "";
+          this.scanId = d.scan_id || null;   // kept-bill attachment id (link it to the saved record)
           this.rows = (d.items || []).map(it => this.buildRow(it));
           this.loading = false;
           this.hasResult = true;
@@ -275,7 +297,7 @@ export default {
           bill: r.bill,
         }));
       if (!chosen.length) return;
-      this.$emit("confirm", { rows: chosen, currency: this.currency, mode: this.mode });
+      this.$emit("confirm", { rows: chosen, currency: this.currency, mode: this.mode, billScanId: this.scanId });
       this.hide();
     },
 

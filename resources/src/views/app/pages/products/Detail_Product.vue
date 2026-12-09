@@ -37,6 +37,10 @@
                   <td>{{$t('ProductName')}}</td>
                   <th>{{product.name}}</th>
                 </tr>
+                <tr v-if="product.salt">
+                  <td>Salt / Formula</td>
+                  <th>{{product.salt}}</th>
+                </tr>
                 <tr>
                   <td>{{$t('Categorie')}}</td>
                   <th>{{product.category}}</th>
@@ -65,7 +69,7 @@
                   <td>{{$t('TaxMethod')}}</td>
                   <th>{{product.tax_method}}</th>
                 </tr>
-                <tr v-if="product.type != 'is_service'"> 
+                <tr v-if="product.type != 'is_service'">
                   <td>{{$t('StockAlert')}}</td>
                   <th>
                     <span
@@ -73,7 +77,13 @@
                     >{{formatNumber(product.stock_alert ,2)}}</span>
                   </th>
                 </tr>
-              
+
+                <!-- Custom spec attributes (shop-defined fields like Warranty / Material) -->
+                <tr v-for="(val, key) in product.attributes" :key="'attr_' + key">
+                  <td>{{ key }}</td>
+                  <th>{{ val }}</th>
+                </tr>
+
               </tbody>
             </table>
           </b-col>

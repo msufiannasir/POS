@@ -2824,10 +2824,18 @@ export default {
         this.product.sale_unit_id       = response.data.sale_unit_id;
         this.product.is_imei            = response.data.is_imei;
         this.product.imei_number        = '';
+        // Per-product default discount → pre-fill the line discount (percent = "1", amount = "2").
+        {
+          const dd = parseFloat(response.data.default_discount) || 0;
+          if (dd > 0) {
+            if (response.data.default_discount_type === "amount") { this.product.discount = dd; this.product.discount_Method = "2"; }
+            else { this.product.discount = Math.min(100, dd); this.product.discount_Method = "1"; }
+          }
+        }
 
         this.add_product(response.data.code);
         const _line = this.details.find(d => d.code === response.data.code);
-        if (_line) this.applyTierPrice(_line);
+        if (_line) { this.applyTierPrice(_line); this.recomputeDetailTotals(_line); }
         this.CaclulTotal();
         // Complete the animation of theprogress bar.
         NProgress.done();

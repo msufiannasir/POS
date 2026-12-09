@@ -13,9 +13,9 @@ class Sale extends Model
     protected $dates = ['deleted_at'];
 
     protected $fillable = [
-        'date', 'Ref', 'is_pos', 'client_id', 'customer_name', 'customer_phone', 'customer_address', 'note', 'engine_no', 'kilometer', 'color', 'chasis_vin', 'GrandTotal', 'qte_retturn', 'TaxNet', 'tax_rate', 'notes',
+        'date', 'Ref', 'exchange_group', 'is_pos', 'client_id', 'customer_name', 'customer_phone', 'customer_address', 'note', 'engine_no', 'kilometer', 'color', 'chasis_vin', 'GrandTotal', 'qte_retturn', 'TaxNet', 'tax_rate', 'notes',
          'reg_no', 'make_model', 'total_retturn', 'warehouse_id', 'user_id', 'statut', 'discount', 'discount_percentage', 'shipping',
-        'paid_amount', 'payment_statut', 'description_of_work', 'created_at', 'updated_at', 'deleted_at','shipping_status', 'is_public', 'restore_data'
+        'paid_amount', 'payment_statut', 'description_of_work', 'created_at', 'updated_at', 'deleted_at','shipping_status', 'is_public', 'restore_data', 'sold_by_label'
     ];
 
     protected $casts = [

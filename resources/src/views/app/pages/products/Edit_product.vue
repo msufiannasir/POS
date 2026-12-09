@@ -71,6 +71,59 @@
                   </validation-provider>
                 </b-col>
 
+                <!-- Salt / Formula (generic active ingredient) — optional; pharmacy staff search by it -->
+                <b-col md="6" class="mb-2">
+                  <b-form-group label="Salt / Formula">
+                    <b-form-input
+                      v-model="product.salt"
+                      placeholder="e.g. Paracetamol (searchable)"
+                    ></b-form-input>
+                  </b-form-group>
+                </b-col>
+
+                <!-- Default (price) discount — auto-applied as the line discount when this product is sold -->
+                <b-col md="6" class="mb-2">
+                  <b-form-group label="Default / Price Discount (auto-applied on sale)">
+                    <div class="input-group">
+                      <input type="number" min="0" step="0.01" class="form-control" v-model.number="product.default_discount" placeholder="0" />
+                      <div class="input-group-append">
+                        <button type="button" class="btn btn-outline-secondary" style="min-width:56px;"
+                          @click="product.default_discount_type = product.default_discount_type === 'percent' ? 'amount' : 'percent'">
+                          {{ product.default_discount_type === 'percent' ? '%' : 'PKR' }}
+                        </button>
+                      </div>
+                    </div>
+                    <small class="text-muted">Pre-fills the line discount in Quick Sale / POS. Leave 0 for none.</small>
+                  </b-form-group>
+                </b-col>
+
+                <!-- Cost discount — used to compute the read-only Final Cost -->
+                <b-col md="6" class="mb-2">
+                  <b-form-group label="Cost Discount">
+                    <div class="input-group">
+                      <input type="number" min="0" step="0.01" class="form-control" v-model.number="product.cost_discount" placeholder="0" />
+                      <div class="input-group-append">
+                        <button type="button" class="btn btn-outline-secondary" style="min-width:56px;"
+                          @click="product.cost_discount_type = product.cost_discount_type === 'percent' ? 'amount' : 'percent'">
+                          {{ product.cost_discount_type === 'percent' ? '%' : 'PKR' }}
+                        </button>
+                      </div>
+                    </div>
+                  </b-form-group>
+                </b-col>
+
+                <!-- Live read-only finals -->
+                <b-col md="6" class="mb-2">
+                  <b-form-group label="Final Cost (after cost discount)">
+                    <input type="text" class="form-control" :value="finalCost.toFixed(2)" readonly style="background:#f3f0ff; font-weight:600;" />
+                  </b-form-group>
+                </b-col>
+                <b-col md="6" class="mb-2">
+                  <b-form-group label="Final Price (after price discount)">
+                    <input type="text" class="form-control" :value="finalPrice.toFixed(2)" readonly style="background:#f3f0ff; font-weight:600;" />
+                  </b-form-group>
+                </b-col>
+
               <!-- -Product Image -->
               <b-col md="6" class="mb-2">
                 <validation-provider name="Image" ref="Image" rules="mimes:image/*">
@@ -248,6 +301,26 @@
                       v-model="product.note"
                     ></textarea>
                   </b-form-group>
+                </b-col>
+
+                <!-- Custom spec attributes — opened via a button; added in a popup, saved with the product -->
+                <b-col md="12">
+                  <div class="d-flex align-items-center justify-content-between flex-wrap" style="gap:10px;">
+                    <div>
+                      <h6 class="mb-0">Custom Attributes</h6>
+                      <small v-if="!attrPairs.length" class="text-muted">Spec fields like Warranty, Material…</small>
+                    </div>
+                    <b-button variant="outline-primary" @click="openAttrModal">
+                      <i class="i-Add"></i> {{ attrPairs.length ? 'Add / Edit' : 'Custom Attributes' }}
+                    </b-button>
+                  </div>
+                  <!-- Show what's already added; click any chip to edit in the popup. -->
+                  <div v-if="attrPairs.length" class="pa-chips mt-2">
+                    <span v-for="(p, i) in attrPairs" :key="'pc_' + i" class="pa-chip" @click="openAttrModal" title="Click to edit">
+                      <strong>{{ p.name }}:</strong> {{ p.value }}
+                      <i class="i-Close pa-chip-x" @click.stop="removeAttr(p.name)" title="Remove this attribute"></i>
+                    </span>
+                  </div>
                 </b-col>
               </b-row>
             </b-card>
@@ -569,6 +642,29 @@
                   </validation-provider>
                 </b-col>
 
+                <!-- Stock in a warehouse (non-variant, stock-managed) — edit the current quantity,
+                     the same way the Create form sets opening stock. Changing it sets the stock. -->
+                <b-col md="6" class="mb-2" v-if="product.type != 'is_service' && product.type != 'is_variant'">
+                  <validation-provider name="Stock" :rules="{ regex: /^\d*\.?\d*$/ }" v-slot="validationContext">
+                    <b-form-group label="Stock">
+                      <b-form-input
+                        :state="getValidationState(validationContext)"
+                        type="number" min="0" step="any"
+                        placeholder="Current quantity in stock"
+                        v-model.number="product.opening_stock"
+                      ></b-form-input>
+                      <small class="text-muted d-block mt-1">Current stock in the selected warehouse. Change it to set a new quantity.</small>
+                    </b-form-group>
+                  </validation-provider>
+                </b-col>
+
+                <!-- Stock warehouse (only when more than one warehouse exists) -->
+                <b-col md="6" class="mb-2" v-if="product.type != 'is_service' && product.type != 'is_variant' && warehouses.length > 1">
+                  <b-form-group label="Stock Warehouse">
+                    <b-form-select v-model="product.opening_warehouse_id" :options="warehouseOptions" @change="applyWhStock(product.opening_warehouse_id)"></b-form-select>
+                  </b-form-group>
+                </b-col>
+
                 <div class="col-md-9 mb-3 mt-3" v-if="product.type == 'is_variant'">
                   <div class="d-flex">
                     <input
@@ -674,6 +770,18 @@
         </b-row>
       </b-form>
     </validation-observer>
+
+    <!-- Custom Attributes popup — add name/value spec fields, saved with the product on Submit. -->
+    <b-modal id="product_attrs" title="Custom Attributes" centered ok-title="Save" @ok="saveAttrModal">
+      <p class="text-muted small">Add spec fields for this product (e.g. <em>Warranty</em> = <em>2 years</em>). These save with the product and show on its detail page.</p>
+      <div v-for="(row, i) in attrRows" :key="'ar_' + i" class="pa-attr-row">
+        <input class="form-control form-control-sm" v-model="row.name" placeholder="Attribute (e.g. Warranty)" maxlength="60" list="pa_attr_names" />
+        <input class="form-control form-control-sm" v-model="row.value" placeholder="Value (e.g. 2 years)" />
+        <button type="button" class="btn btn-xs btn-outline-danger" @click="attrRows.splice(i, 1)" title="Remove"><i class="i-Close"></i></button>
+      </div>
+      <datalist id="pa_attr_names"><option v-for="a in attrDefs" :key="'pn_' + a" :value="a" /></datalist>
+      <button type="button" class="btn btn-sm btn-outline-secondary mt-2" @click="attrRows.push({ name: '', value: '' })"><i class="i-Add"></i> Add attribute</button>
+    </b-modal>
   </div>
 </template>
 
@@ -707,6 +815,9 @@ export default {
       units: [],
       units_sub: [],
       brands: [],
+      warehouses: [],          // for the Stock-in-warehouse picker (edit opening/current stock)
+      warehouseStock: {},      // { warehouse_id: current_qty } for this product
+      origStock: null,         // the stock loaded for the selected warehouse (to detect a change on save)
       // Inline quick-add (Category / Brand / Unit) state for the on-page popup.
       quickAdd: { type: null, field: null, name: '', code: '', shortname: '', description: '', operator: '*', operator_value: 1, saving: false },
       roles: {},
@@ -730,11 +841,21 @@ export default {
         stock_alert: "",
         image: "",
         note: "",
+        salt: "",
+        default_discount: 0,
+        default_discount_type: "percent",
+        cost_discount: 0,
+        cost_discount_type: "percent",
         is_variant: false,
         is_imei: false,
         not_selling: false,
+        opening_stock: "",            // editable current stock for the chosen warehouse
+        opening_warehouse_id: "",
       },
-      code_exist: ""
+      code_exist: "",
+      attrDefs: [],        // shop-defined custom attribute names (used to suggest in the popup)
+      attrValues: {},      // final { name: value } saved with the product
+      attrRows: [],        // working name/value rows while the popup is open
     };
   },
 
@@ -744,6 +865,32 @@ export default {
 
   computed: {
     ...mapGetters(["currentUserPermissions","currentUser"]),
+
+    // How many custom attributes have a value → shown on the Custom Attributes button.
+    attrFilledCount() {
+      return Object.values(this.attrValues || {}).filter(v => String(v == null ? "" : v).trim()).length;
+    },
+    // Options for the Stock-in-warehouse picker.
+    warehouseOptions() {
+      return (this.warehouses || []).map(w => ({ value: w.id, text: w.name }));
+    },
+    // Read-only finals (update live): Final Cost = cost − cost discount, Final Price = price − default discount.
+    finalCost() {
+      const c = parseFloat(this.product.cost) || 0, d = parseFloat(this.product.cost_discount) || 0;
+      const off = this.product.cost_discount_type === "amount" ? d : (c * d / 100);
+      return Math.max(0, c - off);
+    },
+    finalPrice() {
+      const p = parseFloat(this.product.price) || 0, d = parseFloat(this.product.default_discount) || 0;
+      const off = this.product.default_discount_type === "amount" ? d : (p * d / 100);
+      return Math.max(0, p - off);
+    },
+    // The filled attributes as { name, value } pairs → shown as chips on the form.
+    attrPairs() {
+      return Object.keys(this.attrValues || {})
+        .filter(k => String(this.attrValues[k] == null ? "" : this.attrValues[k]).trim())
+        .map(k => ({ name: k, value: String(this.attrValues[k]) }));
+    },
 
     // Title for the inline quick-add popup, based on what's being created.
     quickAddTitle() {
@@ -790,10 +937,36 @@ export default {
       if (oldCategoryId !== undefined && oldCategoryId !== '' && newCategoryId !== oldCategoryId) {
         this.product.brand_id = ""; // Clear brand selection
       }
-    }
+    },
+    // Keep discounts valid as cost / price / discount / type change (no price-from-cost on Edit —
+    // we never want to overwrite a saved product's price).
+    'product.price'() { this.clampDiscounts(); },
+    'product.cost'() { this.clampDiscounts(); },
+    'product.default_discount'() { this.clampDiscounts(); },
+    'product.cost_discount'() { this.clampDiscounts(); },
+    'product.default_discount_type'() { this.clampDiscounts(); },
+    'product.cost_discount_type'() { this.clampDiscounts(); },
   },
 
   methods: {
+
+    // Never-negative, percent capped at 100, flat amount capped at the base (cost/price).
+    clampDisc(val, type, base) {
+      let v = parseFloat(val);
+      if (isNaN(v) || v < 0) v = 0;
+      if (type === "amount") { if (v > base) v = base; }
+      else { if (v > 100) v = 100; }
+      return v;
+    },
+    clampDiscounts() {
+      const p = this.product;
+      const price = parseFloat(p.price) || 0;
+      const cost  = parseFloat(p.cost) || 0;
+      const nd = this.clampDisc(p.default_discount, p.default_discount_type, price);
+      const nc = this.clampDisc(p.cost_discount, p.cost_discount_type, cost);
+      if (nd !== (parseFloat(p.default_discount) || 0)) p.default_discount = nd;
+      if (nc !== (parseFloat(p.cost_discount) || 0)) p.cost_discount = nc;
+    },
 
       //------------------------------Formetted Numbers -------------------------\\
       formatNumber(number, dec) {
@@ -1006,6 +1179,14 @@ export default {
 
 
 
+    // Show the current stock of the picked warehouse in the Stock field, and remember it so we only
+    // write a change on save (via the sync-safe set_stock endpoint) when the user actually edits it.
+    applyWhStock(whId) {
+      const cur = (this.warehouseStock && this.warehouseStock[whId] != null) ? Number(this.warehouseStock[whId]) : 0;
+      this.origStock = cur;
+      this.$set(this.product, "opening_stock", cur);
+    },
+
     //---------------------------------------Get Product Elements ------------------------------\\
     GetElements() {
       let id = this.$route.params.id;
@@ -1013,16 +1194,34 @@ export default {
         .get(`products/${id}/edit`)
         .then(response => {
           this.product = response.data.product;
+          // Pull custom spec attributes OUT of the product object (the submit loop would stringify an
+          // object wrong) into their own map; keep the product's saved values.
+          const savedAttrs = (this.product && this.product.attributes && typeof this.product.attributes === "object") ? this.product.attributes : {};
+          this.$delete(this.product, "attributes");
           this.variants = response.data.product.ProductVariant;
           this.categories = response.data.categories;
           this.brands = response.data.brands;
           this.units = response.data.units;
           this.units_sub = response.data.units_sub;
+          // Warehouses + current stock → prefill the "Stock in warehouse" field (non-variant products).
+          this.warehouses = response.data.warehouses || [];
+          this.warehouseStock = response.data.warehouse_stock || {};
+          if (this.warehouses.length) {
+            const firstWh = this.warehouses[0].id;
+            this.$set(this.product, "opening_warehouse_id", firstWh);
+            this.applyWhStock(firstWh);
+          }
           if(this.product.type == 'is_combo'){
               this.get_products_materiels();
               this.materiels = response.data.materiels;
           }
-
+          // Keep ALL of this product's saved attribute values (named or ad-hoc).
+          this.attrValues = {};
+          Object.keys(savedAttrs).forEach(k => { this.$set(this.attrValues, k, String(savedAttrs[k])); });
+          // Load the shop's attribute names to SUGGEST rows in the popup.
+          axios.get("product-attributes").then(({ data }) => {
+            this.attrDefs = (data && data.attributes) || [];
+          }).catch(() => {});
 
           this.isLoading = false;
         })
@@ -1031,6 +1230,30 @@ export default {
             this.isLoading = false;
           }, 500);
         });
+    },
+
+    // ---- custom attributes popup ----
+    openAttrModal() {
+      const rows = [];
+      Object.keys(this.attrValues || {}).forEach(k => {
+        if (String(this.attrValues[k] == null ? "" : this.attrValues[k]).trim()) rows.push({ name: k, value: String(this.attrValues[k]) });
+      });
+      (this.attrDefs || []).forEach(a => { if (!rows.some(r => r.name === a)) rows.push({ name: a, value: "" }); });
+      if (!rows.length) rows.push({ name: "", value: "" });
+      this.attrRows = rows;
+      this.$bvModal.show("product_attrs");
+    },
+    // Remove one attribute straight from its chip (no need to open the popup).
+    removeAttr(name) {
+      this.$delete(this.attrValues, name);
+    },
+    saveAttrModal() {
+      const out = {};
+      (this.attrRows || []).forEach(r => {
+        const n = (r.name || "").trim(), v = (r.value || "").trim();
+        if (n && v) out[n] = v;
+      });
+      this.attrValues = out;
     },
 
     //---------------------- Get Sub Units with Unit id ------------------------------\\
@@ -1173,6 +1396,12 @@ export default {
           unit_purchase_id: self.product.unit_purchase_id,
           stock_alert: self.product.stock_alert,
           note: self.product.note,
+          salt: self.product.salt,
+          default_discount: self.product.default_discount,
+          default_discount_type: self.product.default_discount_type,
+          cost_discount: self.product.cost_discount,
+          cost_discount_type: self.product.cost_discount_type,
+          attributes: self.attrValues,
           is_variant: self.product.is_variant,
           is_imei: self.product.is_imei,
           not_selling: self.product.not_selling,
@@ -1199,7 +1428,10 @@ export default {
           self.data.append(key, value);
       });
 
-      
+      // append custom spec attributes (JSON — an object would stringify wrong in the loop above)
+      self.data.append("attributes", JSON.stringify(self.attrValues || {}));
+
+
        // append array variants
        if (self.materiels.length && self.product.type == 'is_combo') {
         self.data.append("materiels", JSON.stringify(self.materiels));
@@ -1221,14 +1453,25 @@ export default {
       axios
         .post("products/" + this.product.id, self.data)
         .then(response => {
-          NProgress.done();
-          self.SubmitProcessing = false;
-          this.$router.push({ name: "index_products" });
-          this.makeToast(
-            "success",
-            this.$t("Successfully_Updated"),
-            this.$t("Success")
-          );
+          // If the user changed the stock for the selected warehouse, set it (non-variant/service
+          // only) via the sync-safe set_stock endpoint, then finish.
+          const done = () => {
+            NProgress.done();
+            self.SubmitProcessing = false;
+            this.$router.push({ name: "index_products" });
+            this.makeToast("success", this.$t("Successfully_Updated"), this.$t("Success"));
+          };
+          const newQty = Number(self.product.opening_stock);
+          const whId = self.product.opening_warehouse_id;
+          const changed = self.product.type != "is_variant" && self.product.type != "is_service"
+            && whId && self.product.opening_stock !== "" && !isNaN(newQty) && newQty !== Number(self.origStock);
+          if (changed) {
+            axios.post("products/set_stock", { product_id: self.product.id, warehouse_id: whId, quantity: newQty })
+              .then(() => done())
+              .catch(() => { this.makeToast("warning", "Product saved, but the stock could not be updated.", "Stock"); done(); });
+          } else {
+            done();
+          }
         })
         .catch(error => {
             NProgress.done();
@@ -1271,4 +1514,12 @@ export default {
   }
   .qa-add-link:hover { color: #5b2fd6; text-decoration: underline; }
   .qa-add-link i { font-size: 11px; vertical-align: middle; }
+  .pa-attr-row { display:flex; align-items:center; gap:8px; margin-bottom:6px; }
+  .pa-attr-row .form-control { flex:1 1 auto; }
+  .btn-xs { padding:2px 7px; font-size:11px; line-height:1.3; }
+  .pa-chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .pa-chip { display:inline-flex; align-items:center; gap:6px; background:#f3f0ff; border:1px solid #e0d8ff; color:#4b2fd6; border-radius:14px; padding:3px 10px; font-size:12px; cursor:pointer; }
+  .pa-chip:hover { background:#e9e2ff; }
+  .pa-chip-x { font-size:10px; color:#9a86e0; cursor:pointer; }
+  .pa-chip-x:hover { color:#d9534f; }
 </style>

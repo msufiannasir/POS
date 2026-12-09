@@ -121,7 +121,11 @@
                     </div>
                     <ul class="autocomplete-result-list" v-show="focused">
                       <li class="autocomplete-result" v-for="product_fil in product_filter"
-                        @mousedown="SearchProduct(product_fil)">{{ getResultValue(product_fil) }}</li>
+                        :class="{ 'ac-oos': isOutOfStock(product_fil) }"
+                        @mousedown="SearchProduct(product_fil)">
+                        {{ getResultValue(product_fil) }}
+                        <span v-if="isOutOfStock(product_fil)" class="ac-oos-badge">Out of stock</span>
+                      </li>
                     </ul>
                   </div>
                 </b-col>
@@ -700,6 +704,7 @@ import NProgress from "nprogress";
 import { loadStripe } from "@stripe/stripe-js";
 import offlineOps from "../../../../offline/offlineOps";
 import { netState } from "../../../../offline/connectivity";
+import { smartSearch, isBarcodeTerm } from "../../../../utils/smartSearch";
 
 export default {
   metaInfo: {
@@ -1287,34 +1292,25 @@ export default {
         this.timer = null;
       }
 
-      if (this.search_input.length < 2) {
+      if (this.search_input.length < 1) {
 
         return this.product_filter = [];
       }
       if (this.sale.warehouse_id != "" && this.sale.warehouse_id != null) {
         this.timer = setTimeout(() => {
-          const product_filter = this.products.filter(product => product.code === this.search_input || product.barcode.includes(this.search_input));
-          if (product_filter.length === 1) {
-            this.SearchProduct(product_filter[0])
-          } else {
-            this.product_filter = this.products.filter(product => {
-              return (
-                product.name.toLowerCase().includes(this.search_input.toLowerCase()) ||
-                product.code.toLowerCase().includes(this.search_input.toLowerCase()) ||
-                product.barcode.toLowerCase().includes(this.search_input.toLowerCase())
-              );
-            });
-
-            // Check if product_filter is empty and show alert
-            if (this.product_filter.length <= 0) {
-              this.makeToast(
-                "warning",
-                "Product Not Found",
-                "Warning"
-              );
-            }
+          const term = (this.search_input || "").trim();
+          // Auto-add ONLY for a real barcode scan (pure digits, exact match). Typed names/codes
+          // show the list instead of auto-adding.
+          if (isBarcodeTerm(term)) {
+            const exact = this.products.filter(p => p.code === term || p.barcode === term);
+            if (exact.length === 1) { this.SearchProduct(exact[0]); return; }
           }
-        }, 800);
+          // Smart, order-independent, typo-tolerant search.
+          this.product_filter = smartSearch(this.products, this.search_input, 60);
+          if (this.product_filter.length <= 0) {
+            this.makeToast("warning", "Product Not Found", "Warning");
+          }
+        }, 250);
       } else {
         this.makeToast(
           "warning",
@@ -1403,7 +1399,25 @@ export default {
     // },
 
 
+    // A stock-managed, non-service product with nothing left can't be sold. Services and
+    // non-stock-tracked products are always sellable (same rule as Quick Sale).
+    isOutOfStock(p) {
+      if (!p || p.product_type === 'is_service') return false;
+      if (!p.manage_stock) return false;
+      const r = parseFloat(p.qte_sale);
+      return !isNaN(r) && r <= 0;
+    },
+
     SearchProduct(result) {
+      // OUT OF STOCK → refuse to add it to the sale (shows a warning instead).
+      if (this.isOutOfStock(result)) {
+        this.makeToast("warning", (result.name || result.code) + " is out of stock.", this.$t("Warning"));
+        this.search_input = '';
+        if (this.$refs.product_autocomplete) this.$refs.product_autocomplete.value = "";
+        this.product_filter = [];
+        return;
+      }
+
       this.product = {};
 
       // Check if product is already added
@@ -1994,6 +2008,9 @@ export default {
 </script>
 
 <style>
+/* Out-of-stock product in the search dropdown: greyed + a red "Out of stock" tag (can't be added). */
+.autocomplete-result.ac-oos { color: #b0b3c0; cursor: not-allowed; display: flex; align-items: center; justify-content: space-between; }
+.autocomplete-result.ac-oos .ac-oos-badge { font-size: 11px; font-weight: 700; color: #dc3545; background: #fdecec; border-radius: 6px; padding: 2px 7px; margin-left: 10px; white-space: nowrap; }
 .cs-wholesale { display:flex; align-items:center; gap:8px; margin-top:8px; width:100%; padding:7px 10px; border:1px solid #d7d7e0; border-radius:8px; background:#fafafd; font-size:13px; color:#55556a; cursor:pointer; user-select:none; transition:all .15s; }
 .cs-wholesale input { margin:0; cursor:pointer; width:16px; height:16px; }
 .cs-wholesale-txt { font-weight:600; }

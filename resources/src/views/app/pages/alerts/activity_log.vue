@@ -11,8 +11,15 @@
     </div>
 
     <div class="al-filters">
-      <span v-if="userId" class="al-userchip">
-        <i class="i-Administrator"></i> Showing only: <strong>{{ userName || ('User #' + userId) }}</strong>
+      <!-- Staff filter: pick a staff member to see ALL their activity. -->
+      <label class="al-check" style="font-weight:600;color:#2b3a4b;">Staff
+        <select v-model="userId" @change="onStaffSelect" class="form-control al-select" style="min-width:180px;">
+          <option value="">All staff</option>
+          <option v-for="s in staff" :key="s.id" :value="String(s.id)">{{ s.name }}</option>
+        </select>
+      </label>
+      <span v-if="userId && !staffHas(userId)" class="al-userchip">
+        <i class="i-Administrator"></i> <strong>{{ userName || ('User #' + userId) }}</strong>
         <a href="#" class="al-clear" @click.prevent="clearUser">✕ all staff</a>
       </span>
       <label class="al-check"><input type="checkbox" v-model="onlySensitive" @change="load" /> Only important actions</label>
@@ -20,6 +27,9 @@
         <option value="">All actions</option>
         <option value="sale.delete">Deleted a sale</option>
         <option value="sale.restore">Restored a sale</option>
+        <option value="purchase.delete">Deleted a purchase</option>
+        <option value="stock.change">Stock change</option>
+        <option value="product.delete">Deleted a product</option>
         <option value="discount.large">Large discount</option>
         <option value="customer.delete">Deleted a customer</option>
       </select>
@@ -58,20 +68,34 @@
 export default {
   metaInfo: { title: "Activity Log" },
   data() {
-    return { isLoading: true, logs: [], onlySensitive: false, action: "", userId: "", userName: "" };
+    return { isLoading: true, logs: [], staff: [], onlySensitive: false, action: "", userId: "", userName: "" };
   },
   methods: {
     makeToast(variant, msg, title) { this.$root.$bvToast.toast(msg, { title, variant, solid: true }); },
     fmtTime(t) { return t ? String(t).substring(0, 16).replace("T", " ") : "—"; },
     actionLabel(a) {
-      const m = { "sale.delete": "Deleted sale", "discount.large": "Large discount", "customer.delete": "Deleted customer" };
+      const m = {
+        "sale.delete": "Deleted sale", "sale.restore": "Restored sale", "discount.large": "Large discount",
+        "customer.delete": "Deleted customer", "product.delete": "Deleted product", "stock.change": "Stock change",
+        "product.add_stock": "Added stock", "ai.command": "Voice command",
+        "purchase.delete": "Deleted purchase", "purchase.restore": "Restored purchase", "product.restore": "Restored product",
+      };
       return m[a] || a;
     },
     badgeClass(a) {
-      if (a === "sale.delete") return "al-b-red";
+      if (a === "sale.delete" || a === "product.delete" || a === "purchase.delete") return "al-b-red";
       if (a === "discount.large") return "al-b-purple";
       if (a === "customer.delete") return "al-b-amber";
+      if (a === "stock.change" || a === "product.add_stock") return "al-b-green";
       return "al-b-grey";
+    },
+    staffHas(id) { return (this.staff || []).some(s => String(s.id) === String(id)); },
+    onStaffSelect() {
+      const s = (this.staff || []).find(x => String(x.id) === String(this.userId));
+      this.userName = s ? s.name : "";
+      // Keep the URL clean when choosing from the dropdown (vs arriving via a staff-card link).
+      if (this.$route.query.user) this.$router.replace({ path: "/app/activity_log" }).catch(() => {});
+      this.load();
     },
     load() {
       this.isLoading = true;
@@ -81,6 +105,7 @@ export default {
       if (this.userId) params.user_id = this.userId;
       axios.get("activity_logs", { params }).then(r => {
         this.logs = (r.data && r.data.logs) ? r.data.logs : [];
+        if (r.data && r.data.staff) this.staff = r.data.staff;
       }).catch(() => {
         this.makeToast("danger", "Could not load the activity log.", "Failed");
       }).finally(() => { this.isLoading = false; });
@@ -120,6 +145,6 @@ export default {
 .al-desc { color:#55617a; }
 .al-row-hot { background:#fffaf4; }
 .al-badge { font-size:11px; font-weight:700; border-radius:20px; padding:2px 10px; color:#fff; }
-.al-b-red { background:#e53935; } .al-b-purple { background:#8e44ad; } .al-b-amber { background:#d98200; } .al-b-grey { background:#8a94a6; }
+.al-b-red { background:#e53935; } .al-b-purple { background:#8e44ad; } .al-b-amber { background:#d98200; } .al-b-grey { background:#8a94a6; } .al-b-green { background:#27ae60; }
 .al-flag { color:#e53935; margin-left:6px; }
 </style>

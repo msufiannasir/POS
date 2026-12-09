@@ -114,7 +114,7 @@
                     <div class="input-with-icon">
                       <img src="/assets_setup/scan.png" alt="Scan" class="scan-icon" @click="showModal">
                       <input :placeholder="$t('Scan_Search_Product_by_Code_Name')"
-                        @input='e => search_input = e.target.value' @keyup="search(search_input)"
+                        @input='e => search_input = e.target.value' @keyup="onSearchKeyup"
                         @keydown="onSearchKeydown" @focus="handleFocus" @blur="handleBlur"
                         ref="product_autocomplete" class="autocomplete-input" />
                     </div>
@@ -815,21 +815,21 @@ export default {
         this.timer = null;
       }
 
-      if (this.search_input.length < 2) {
+      if (this.search_input.length < 1) {
         this.highlightedIndex = -1;
         return this.product_filter = [];
       }
       if (this.sale.warehouse_id != "" && this.sale.warehouse_id != null) {
         this.timer = setTimeout(() => {
-          const product_filter = this.products.filter(product => product.code === this.search_input || product.barcode.includes(this.search_input));
+          const product_filter = this.products.filter(product => product.code === this.search_input || (product.barcode && product.barcode.includes(this.search_input)));
           if (product_filter.length === 1) {
             this.SearchProduct(product_filter[0])
           } else {
             this.product_filter = this.products.filter(product => {
               return (
-                product.name.toLowerCase().includes(this.search_input.toLowerCase()) ||
-                product.code.toLowerCase().includes(this.search_input.toLowerCase()) ||
-                product.barcode.toLowerCase().includes(this.search_input.toLowerCase())
+                (product.name && product.name.toLowerCase().includes(this.search_input.toLowerCase())) ||
+                (product.code && product.code.toLowerCase().includes(this.search_input.toLowerCase())) ||
+                (product.barcode && product.barcode.toLowerCase().includes(this.search_input.toLowerCase()))
               );
             });
 
@@ -845,7 +845,7 @@ export default {
               );
             }
           }
-        }, 800);
+        }, 250);
       } else {
         this.makeToast(
           "warning",
@@ -937,6 +937,10 @@ export default {
       }
     },
     // ---- Search dropdown keyboard nav + new-row focus (mirrors the Estimate screen) ----
+    onSearchKeyup(e) {
+      if (e && (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === 'Escape')) return;
+      this.search(this.search_input);
+    },
     onSearchKeydown(e) {
       if (!this.product_filter.length) return;
       if (e.key === 'ArrowDown') {

@@ -92,6 +92,14 @@
       >
       <span class="ul-btn__text ml-1">POS</span>
       </router-link>
+      <!-- Phone-scan nudge: items scanned from a paired phone while the till isn't open. Clicking
+           opens Quick Sale, where each phone's scans appear in its own bill tab. -->
+      <router-link
+        v-if="scanPendingCount > 0 && $featureOn('phone_scanner')"
+        class="scan-nudge-badge" to="/app/sales/sale"
+        title="Items scanned from a phone — open the till">
+        📱 {{ scanPendingCount }} scanned
+      </router-link>
       <!-- Full screen toggle -->
       <i class="i-Full-Screen header-icon d-none d-sm-inline-block" @click="handleFullScreen"></i>
       <!-- Grid menu Dropdown -->
@@ -245,6 +253,19 @@
               </div>
             </div>
 
+            <!-- Stock edited by staff (last 24h) → nudge the admin to review it on the Alerts page. -->
+            <div class="dropdown-item d-flex" v-if="stockChangeCount > 0">
+              <div class="notification-icon">
+                <i class="i-Pen-5 text-warning mr-1"></i>
+              </div>
+              <div class="notification-details flex-grow-1">
+                <router-link tag="a" to="/app/daily_alerts">
+                  <p class="text-small m-0">{{ stockChangeCount }} stock change{{ stockChangeCount === 1 ? '' : 's' }} by staff</p>
+                  <p class="text-small text-muted m-0">In the last 24 hours — tap to review</p>
+                </router-link>
+              </div>
+            </div>
+
             <!-- Desktop CODE self-updater: surface an available update as a notification too, not
                  just the top-bar badge. Clicking it opens the same download/changelog modal. -->
             <div class="dropdown-item d-flex" v-if="updateAvailable" @click="showUpdate = true" style="cursor:pointer">
@@ -326,8 +347,10 @@ export default {
   },
 
   data() {
-  
+
     return {
+      scanPendingCount: 0,   // phone scans waiting to be pulled (shows the "N scanned" nudge)
+      stockChangeCount: 0,   // stock edits by OTHER staff in the last 24h (bell notification for the admin)
       langs: [
         "en",
         "fr",
@@ -396,12 +419,23 @@ export default {
     // Desktop code updater: check for a newer signed version now + every 5 min.
     this.checkUpdate();
     this.updateTimer = setInterval(() => this.checkUpdate(), 300000);
+
+    // Phone-scan nudge: how many phone scans are waiting (so a badge invites opening the till).
+    // Skipped on the Quick Sale page itself (it drains them directly) — see checkScanPending.
+    this.checkScanPending();
+    this.scanPendingTimer = setInterval(() => this.checkScanPending(), 15000);
+
+    // Admin notification: stock edits by staff in the last 24h (bell badge).
+    this.loadStockChangeCount();
+    this.stockChangeTimer = setInterval(() => this.loadStockChangeCount(), 60000);
   },
 
   beforeDestroy() {
     if (this.syncStatusTimer) clearInterval(this.syncStatusTimer);
     if (this.syncPushTimer) clearInterval(this.syncPushTimer);
     if (this.updateTimer) clearInterval(this.updateTimer);
+    if (this.scanPendingTimer) clearInterval(this.scanPendingTimer);
+    if (this.stockChangeTimer) clearInterval(this.stockChangeTimer);
     if (this._onlineHandler) window.removeEventListener("online", this._onlineHandler);
   },
  
@@ -443,9 +477,9 @@ export default {
       return this.syncStatus && this.syncStatus.role === "desktop"
         && this.updateInfo && this.updateInfo.available;
     },
-    // Bell badge count = product-quantity alerts + (1 if a code update is available).
+    // Bell badge count = product-quantity alerts + staff stock edits + (1 if a code update is available).
     bellCount() {
-      return (Number(this.notifs_alert) || 0) + (this.updateAvailable ? 1 : 0);
+      return (Number(this.notifs_alert) || 0) + (Number(this.stockChangeCount) || 0) + (this.updateAvailable ? 1 : 0);
     },
 
     // Desktop cloud-sync badge appearance.
@@ -507,7 +541,29 @@ export default {
   },
 
   methods: {
-    
+    // Poll how many phone scans are waiting. The badge invites opening the till. We skip while the
+    // user is ON Quick Sale (it drains scans itself, so a count there would be misleading) and when
+    // offline. Fails silent (feature off → 403 → count stays 0 → no badge).
+    checkScanPending() {
+      try {
+        if (!navigator.onLine) { this.scanPendingCount = 0; return; }
+        if (this.$route && /\/app\/sales\/sale/.test(this.$route.path)) { this.scanPendingCount = 0; return; }
+        window.axios.get("scan/pending-count")
+          .then(({ data }) => { this.scanPendingCount = (data && data.count) ? data.count : 0; })
+          .catch(() => { this.scanPendingCount = 0; });
+      } catch (e) { this.scanPendingCount = 0; }
+    },
+    // Admin notification: count of stock quantity edits by OTHER staff in the last 24h.
+    // The endpoint is permission-gated, so a cashier simply gets 0 (403 → ignored).
+    loadStockChangeCount() {
+      try {
+        if (!navigator.onLine) return;
+        window.axios.get("alerts/stock-changes-count")
+          .then(({ data }) => { this.stockChangeCount = (data && data.count) ? data.count : 0; })
+          .catch(() => { this.stockChangeCount = 0; });
+      } catch (e) { this.stockChangeCount = 0; }
+    },
+
     ...mapActions([
       "changeSecondarySidebarProperties",
       "changeSidebarProperties",
@@ -700,6 +756,16 @@ export default {
 
 
 <style>
+/* Phone-scan nudge badge in the top bar. */
+.scan-nudge-badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  background: #6a2c91; color: #fff; border-radius: 16px;
+  padding: 4px 12px; font-size: 12.5px; font-weight: 700; margin: 0 6px;
+  text-decoration: none; animation: scanNudgePulse 1.6s ease-in-out infinite;
+}
+.scan-nudge-badge:hover { color: #fff; background: #58206f; }
+@keyframes scanNudgePulse { 0%,100% { box-shadow: 0 0 0 0 rgba(106,44,145,.5); } 50% { box-shadow: 0 0 0 6px rgba(106,44,145,0); } }
+
 /* Per-device license gate overlay — covers the whole app until this computer is activated. */
 .license-gate-overlay {
   position: fixed;

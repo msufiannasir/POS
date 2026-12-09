@@ -24,6 +24,16 @@ class ActivityLogController extends BaseController
             'users.username as user',
         ]);
 
-        return response()->json(['success' => true, 'logs' => $rows]);
+        // Staff who have activity (for the "select a staff member" filter). Derived from this
+        // company's logs (ActivityLog is company-scoped), so it can never leak another shop's users.
+        $staffIds = ActivityLog::query()->whereNotNull('user_id')->distinct()->pluck('user_id')->all();
+        $staff = \App\Models\User::whereIn('id', $staffIds)->orderBy('username')
+            ->get(['id', 'username', 'firstname', 'lastname'])
+            ->map(fn($u) => [
+                'id'   => $u->id,
+                'name' => trim($u->firstname . ' ' . $u->lastname) ?: $u->username,
+            ])->values();
+
+        return response()->json(['success' => true, 'logs' => $rows, 'staff' => $staff]);
     }
 }

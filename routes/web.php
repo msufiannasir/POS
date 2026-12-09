@@ -25,6 +25,16 @@ Route::post('/login', [
     'middleware' => 'Is_Active',
 ]);
 
+// PUBLIC signed invoice download — the link sent to the customer on WhatsApp. Generates the
+// branded invoice PDF ON THE FLY and streams it as a download; NOTHING is stored on the server
+// (keeps disk flat). No login needed; the signed URL (HMAC with the app key) authorises exactly
+// this one sale, so other invoices can't be guessed/enumerated. Throttled against abuse.
+// Registered BEFORE the SPA catch-all so it isn't swallowed by it.
+Route::get('invoice/{sale}', [\App\Http\Controllers\SalesController::class, 'public_invoice'])
+    ->name('public.sale_invoice')
+    ->middleware(['signed', 'throttle:60,1'])
+    ->where('sale', '[0-9]+');
+
 // Impersonation runs on the WEB pipeline (same as /login) so the session cookie is
 // encrypted consistently and CreateFreshApiToken mints the fresh laravel_token —
 // making the identity switch seamless (no login page). Guarded by auth:api +
@@ -125,6 +135,13 @@ Route::get('/m', function () {
         'ModulesInstalled' => $ModulesData['ModulesInstalled'],
         'ModulesEnabled'   => $ModulesData['ModulesEnabled'],
     ]);
+});
+
+// Diagnostic: a bare file-upload page that posts to the SAME endpoint as the scanner
+// (POST /api/mobile/proof) and prints the full server response / error on screen. Reuses the
+// paired scanner's Bearer token from localStorage (same origin as /m). Public shell (no web session).
+Route::get('/proof-test', function () {
+    return view('proof_test');
 });
 
 // Customer self-scan price-check (plan: "see your bill"): PUBLIC shell so a customer's phone can

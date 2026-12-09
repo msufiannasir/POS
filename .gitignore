@@ -53,3 +53,27 @@ quary/submain.md
 *.sql
 *.sql.counts
 /deploy/backups/
+
+# --- UNRELATED / CLUTTER: don't publish ---
+# Editor/backup copies + crash/error logs
+*.bak
+*.bak_*
+*.stackdump
+*_err.txt
+/backups/
+# Internal planning / notes / marketing docs (not needed to run the app)
+key.md
+waqar-features.md
+*-plan.md
+plan22.md
+plane1.md
+plane2.md
+plane22.html
+/public/plane22.html
+Techsols-POS-Overview.pdf
+admin-panel-preview.html
+/quary/
+# Claude Code tooling (agents/skills/workflows — not app code)
+/.claude/
+# Large ML/TTS model binaries (Piper voice model: .exe/.dll/.ort) — bloat the repo, hit GitHub's 100MB limit
+/training/
