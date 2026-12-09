@@ -64,28 +64,33 @@ class BackupEngine
      * Do the actual backup + retention. Returns a small status array (also logged). Safe to call
      * repeatedly; never throws.
      */
-    public static function run(): array
+    public static function run(?int $companyId = null, bool $force = false): array
     {
+        $companyId = $companyId ?: self::resolveCompanyId();
         try {
             $plan = self::resolvePlan();
             $def  = config('plans.plans.' . $plan, config('plans.plans.basic', []));
 
-            if (empty($def['daily_local_backup'])) {
+            // $force (super-admin "Backup now") runs regardless of the plan's auto-backup policy.
+            if (!$force && empty($def['daily_local_backup'])) {
                 return ['status' => 'skipped', 'reason' => "plan '$plan' has no automatic daily backup"];
             }
 
             $dir = storage_path(self::LOCAL_DIR);
             if (!is_dir($dir)) @mkdir($dir, 0775, true);
 
-            $file      = 'backup-' . Carbon::now()->format('Y-m-d') . '.sql';
+            $file      = 'backup-' . ($companyId ?: 'x') . '-' . Carbon::now()->format('Y-m-d_His') . '.sql';
             $localPath = $dir . DIRECTORY_SEPARATOR . $file;
 
             $ok = self::dumpDatabase($localPath);
             if (!$ok) {
-                return ['status' => 'error', 'reason' => 'mysqldump produced no output', 'plan' => $plan];
+                $r = ['status' => 'error', 'reason' => 'mysqldump produced no output', 'plan' => $plan];
+                self::recordResult($companyId, 'local', $r);
+                return $r;
             }
 
-            $result = ['status' => 'ok', 'plan' => $plan, 'local' => $localPath, 'cloud' => null];
+            $result = ['status' => 'ok', 'plan' => $plan, 'local' => $localPath, 'cloud' => null,
+                       'size_mb' => (int) ceil(((int) @filesize($localPath)) / (1024 * 1024)), 'file' => $file];
 
             // Cloud copy into the OneDrive folder (OneDrive uploads it automatically).
             $cloudFolder = self::cloudFolder();
@@ -105,10 +110,52 @@ class BackupEngine
             self::purge($dir, self::LOCAL_RETENTION_DAYS);
 
             Log::info('BackupEngine ran', $result);
+            self::recordResult($companyId, $result['cloud'] ? 'cloud' : 'local', $result);
             return $result;
         } catch (\Throwable $e) {
             Log::warning('BackupEngine failed: ' . $e->getMessage());
-            return ['status' => 'error', 'reason' => $e->getMessage()];
+            $r = ['status' => 'error', 'reason' => $e->getMessage()];
+            self::recordResult($companyId, 'local', $r);
+            return $r;
+        }
+    }
+
+    /** The company this backup is for — the settings row's company, else newest, else null. */
+    private static function resolveCompanyId(): ?int
+    {
+        try {
+            $cid = DB::table('settings')->value('company_id');
+            if ($cid) return (int) $cid;
+            $cid = DB::table('companies')->orderByDesc('id')->value('id');
+            return $cid ? (int) $cid : null;
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    /** Write a backup-health ledger row from a run() result. Never throws; no-op if table missing. */
+    public static function recordResult(?int $companyId, string $kind, array $result): void
+    {
+        try {
+            if (!\Illuminate\Support\Facades\Schema::hasTable('company_backups')) return;
+            $status = ($result['status'] ?? '') === 'ok' ? 'completed'
+                    : (($result['status'] ?? '') === 'skipped' ? 'skipped' : 'failed');
+            if ($status === 'skipped') return; // don't clutter the ledger with policy skips
+            DB::table('company_backups')->insert([
+                'company_id'  => $companyId,
+                'kind'        => $kind,
+                'status'      => $status,
+                'size_mb'     => $result['size_mb'] ?? null,
+                'filename'    => $result['file'] ?? null,
+                'path'        => $result['local'] ?? null,
+                'error'       => $status === 'failed' ? ($result['reason'] ?? 'unknown') : null,
+                'started_at'  => Carbon::now(),
+                'finished_at' => Carbon::now(),
+                'created_at'  => Carbon::now(),
+                'updated_at'  => Carbon::now(),
+            ]);
+        } catch (\Throwable $e) {
+            // ledger write must never break a backup
         }
     }
 

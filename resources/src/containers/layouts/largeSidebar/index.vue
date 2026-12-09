@@ -1,5 +1,13 @@
 <template>
-  <div class="app-admin-wrap layout-sidebar-large clearfix" :class="{ 'has-sa-bar': isSuperAdmin, 'has-sub-bar': !!subBanner }">
+  <!-- Super-admin immersive console (dark left sidebar) -->
+  <sa-console v-if="isSaConsole">
+    <transition name="page" mode="out-in">
+      <router-view />
+    </transition>
+  </sa-console>
+
+  <!-- Normal POS app layout -->
+  <div v-else class="app-admin-wrap layout-sidebar-large clearfix" :class="{ 'has-sa-bar': isSuperAdmin, 'has-sub-bar': !!subBanner }">
     <!-- Subscription / trial expiry bar: a FULL-WIDTH strip ABOVE the header (normal document
          flow → it pushes the header down and can never overlap or hide the menu). Shows only
          inside the warning window (last `warn_days`) or once expired. -->
@@ -67,6 +75,7 @@
 import Sidebar from "./Sidebar";
 import TopNav from "./TopNav";
 import SuperAdminBar from "./SuperAdminBar";
+import SaConsole from "./SaConsole";
 import appFooter from "../common/footer";
 import VoiceAssistant from "../../../components/VoiceAssistant.vue";
 import axios from "axios";
@@ -77,6 +86,7 @@ export default {
     Sidebar,
     TopNav,
     SuperAdminBar,
+    SaConsole,
     appFooter,
     VoiceAssistant,
   },
@@ -88,6 +98,9 @@ export default {
   computed: {
     ...mapGetters(["getSideBarToggleProperties", "currentUser"]),
     isSuperAdmin() { return !!(this.currentUser && this.currentUser.is_super_admin); },
+    // Super-admin pages render in a dedicated dark-sidebar console (immersive "Customer
+    // Management" dashboard), replacing the POS top bar + purple super-admin bar.
+    isSaConsole() { return this.isSuperAdmin && !!(this.$route && this.$route.meta && this.$route.meta.superAdmin); },
     sessionExpired() { return this.$store.getters["offline/offlineSessionExpired"]; },
     sessionExpiredPending() { return this.$store.getters["offline/offlineSessionExpiredPending"]; },
     // Subscription / trial expiry bar. Returns null unless the shop's plan/trial ends within

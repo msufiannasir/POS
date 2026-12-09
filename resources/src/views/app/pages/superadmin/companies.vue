@@ -32,6 +32,40 @@
               {{ props.row.name }}
             </a>
           </span>
+          <span v-else-if="props.column.field == 'plan'">
+            <span class="ss-badge" :class="'ss-plan--' + (props.row.plan || 'basic')">{{ props.row.plan || 'basic' }}</span>
+            <div v-if="props.row.plan_price_monthly > 0" class="ss-sub">{{ props.row.plan_currency }} {{ props.row.plan_price_monthly }}/mo</div>
+          </span>
+          <span v-else-if="props.column.field == 'storage'" class="ss-cell">
+            <template v-if="props.row.storage">
+              <div class="ss-store-top">
+                <span>{{ props.row.storage.used_human }} <span class="ss-dim">/ {{ props.row.storage.limit_human }}</span></span>
+                <span class="ss-pct">{{ props.row.storage.percent }}%</span>
+              </div>
+              <div class="ss-bar">
+                <div class="ss-bar-fill"
+                  :class="props.row.storage.over_limit ? 'is-danger' : (props.row.storage.percent > 80 ? 'is-warn' : 'is-ok')"
+                  :style="{ width: Math.min(100, props.row.storage.percent) + '%' }"></div>
+              </div>
+              <a href="#" class="ss-link" @click.prevent="increaseStorage(props.row)" title="Increase this shop's storage limit"><i class="i-Add"></i> Increase</a>
+            </template>
+            <span v-else class="ss-dim">—</span>
+          </span>
+          <span v-else-if="props.column.field == 'backup_health'" class="ss-cell">
+            <span class="ss-badge" :class="'ss-backup--' + props.row.backup_health">
+              <span class="ss-dot"></span>{{ backupLabel(props.row.backup_health) }}
+            </span>
+            <div v-if="props.row.backup_last_at" class="ss-sub">{{ fmtDate(props.row.backup_last_at) }}</div>
+            <a href="#" class="ss-link" @click.prevent="backupNow(props.row)" title="Run a backup for this shop now"><i class="i-Data-Backup"></i> Backup now</a>
+          </span>
+          <span v-else-if="props.column.field == 'subscription'" class="ss-cell">
+            <template v-if="props.row.subscription">
+              <span class="ss-badge" :class="'ss-sub--' + props.row.subscription.state">{{ props.row.subscription.state }}</span>
+              <div v-if="props.row.subscription.ends_at" class="ss-sub">{{ subDaysLabel(props.row.subscription) }}</div>
+              <a href="#" class="ss-link" @click.prevent="renewSubscription(props.row)" title="Renew / extend / change plan"><i class="i-Repeat-2"></i> Renew</a>
+            </template>
+            <span v-else class="ss-dim">—</span>
+          </span>
           <span v-else-if="props.column.field == 'is_active'">
             <b-badge :variant="props.row.is_active ? 'success' : 'danger'">
               {{ props.row.is_active ? 'Active' : 'Suspended' }}
@@ -771,6 +805,10 @@ export default {
         { label: "Users", field: "users_count" },
         { label: "Products", field: "products_count" },
         { label: "Sales", field: "sales_count" },
+        { label: "Plan", field: "plan", sortable: false },
+        { label: "Storage", field: "storage", sortable: false },
+        { label: "Backup", field: "backup_health", sortable: false },
+        { label: "Subscription", field: "subscription", sortable: false },
         { label: "Status", field: "is_active" },
         { label: "Offline", field: "offline_enabled", sortable: false },
         { label: "Currency", field: "currency_symbol", sortable: false },
@@ -841,6 +879,46 @@ export default {
     },
   },
   methods: {
+    // ---- SaaS command-center column helpers (storage / backup / subscription) ----
+    apiError(e) { return (e && e.response && e.response.data && e.response.data.message) || 'Request failed'; },
+    fmtDate(d) { return d ? String(d).slice(0, 10) : ''; },
+    planVariant(p) { return { basic: 'secondary', max: 'info', pro: 'primary' }[p] || 'secondary'; },
+    backupVariant(h) { return { completed: 'success', running: 'info', failed: 'danger' }[h] || 'light'; },
+    backupLabel(h) { return { completed: 'Completed', running: 'In progress', failed: 'Failed' }[h] || 'None'; },
+    subVariant(s) { return { active: 'success', trial: 'info', grace: 'warning', expired: 'danger' }[s] || 'light'; },
+    subDaysLabel(sub) {
+      if (sub.days_left === null || sub.days_left === undefined) return '';
+      if (sub.days_left < 0) return Math.abs(sub.days_left) + 'd overdue';
+      return sub.days_left + 'd left';
+    },
+    increaseStorage(row) {
+      const cur = row.storage ? Math.round(row.storage.limit_mb / 1024) : 5;
+      const val = window.prompt(`Set storage limit for "${row.name}" in GB (blank = plan default):`, cur);
+      if (val === null) return;
+      const mb = val.trim() === '' ? null : Math.round(parseFloat(val) * 1024);
+      axios.post(`super-admin/companies/${row.id}/storage-limit`, { storage_limit_mb: mb }).then(() => {
+        this.makeToast('success', `Storage limit updated for ${row.name}`);
+        this.getCompanies();
+      }).catch(e => this.makeToast('danger', this.apiError(e)));
+    },
+    backupNow(row) {
+      this.makeToast('info', `Starting backup for ${row.name}…`);
+      axios.post(`super-admin/backups/${row.id}/run`).then(({ data }) => {
+        this.makeToast(data.success ? 'success' : 'warning',
+          data.success ? `Backup completed for ${row.name}` : `Backup: ${(data.result && data.result.reason) || 'skipped'}`);
+        this.getCompanies();
+      }).catch(e => this.makeToast('danger', this.apiError(e)));
+    },
+    renewSubscription(row) {
+      const months = window.prompt(`Extend "${row.name}" subscription by how many months?`, '1');
+      if (months === null) return;
+      const n = parseInt(months, 10);
+      if (!n || n < 1) { this.makeToast('warning', 'Enter a whole number of months.'); return; }
+      axios.post(`super-admin/companies/${row.id}/renew`, { months: n }).then(({ data }) => {
+        this.makeToast('success', `${row.name} renewed until ${data.subscription.ends_at}`);
+        this.getCompanies();
+      }).catch(e => this.makeToast('danger', this.apiError(e)));
+    },
     // Copy the customer's full https link to the clipboard (one-click to hand over).
     copyLink(domain) {
       const url = "https://" + domain;
@@ -1460,6 +1538,45 @@ export default {
 </script>
 
 <style scoped>
+/* ===== SaaS command-center table cells (plan / storage / backup / subscription) ===== */
+.ss-cell { display:inline-block; min-width:118px; }
+.ss-badge { display:inline-flex; align-items:center; gap:5px; font-size:11px; font-weight:700; text-transform:capitalize;
+  padding:3px 9px; border-radius:20px; line-height:1.4; }
+.ss-sub { font-size:10px; color:#9aa3b2; margin-top:3px; }
+.ss-dim { color:#b4bbc6; }
+.ss-link { display:inline-flex; align-items:center; gap:3px; font-size:10px; font-weight:600; color:#2f6bff;
+  margin-top:5px; padding:2px 7px; border-radius:6px; background:#eef3ff; transition:.15s; }
+.ss-link:hover { background:#dfe8ff; color:#1f52e0; text-decoration:none; }
+.ss-link i { font-size:11px; }
+
+/* plan badges */
+.ss-plan--basic { background:#eef1f5; color:#64748b; }
+.ss-plan--max   { background:#eaf1ff; color:#2f6bff; }
+.ss-plan--pro   { background:#f0ecff; color:#7c5cff; }
+
+/* subscription state badges */
+.ss-sub--active  { background:#e7f7f0; color:#17a673; }
+.ss-sub--trial   { background:#e5f6f6; color:#0ea5a5; }
+.ss-sub--grace   { background:#fff4e5; color:#d97706; }
+.ss-sub--expired { background:#fdeaea; color:#ef4444; }
+.ss-sub--none    { background:#eef1f5; color:#94a3b8; }
+
+/* backup health badges */
+.ss-backup--completed { background:#e7f7f0; color:#17a673; }
+.ss-backup--running   { background:#eaf1ff; color:#2f6bff; }
+.ss-backup--failed    { background:#fdeaea; color:#ef4444; }
+.ss-backup--none      { background:#eef1f5; color:#94a3b8; }
+.ss-badge .ss-dot { width:6px; height:6px; border-radius:50%; background:currentColor; display:inline-block; }
+
+/* storage mini-bar */
+.ss-store-top { display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:11px; font-weight:600; white-space:nowrap; }
+.ss-pct { color:#8a94a6; font-weight:700; }
+.ss-bar { height:6px; background:#f1f3f7; border-radius:5px; overflow:hidden; margin:4px 0 2px; width:120px; }
+.ss-bar-fill { height:100%; border-radius:5px; transition:width .4s ease; }
+.ss-bar-fill.is-ok     { background:linear-gradient(90deg,#34c58b,#17a673); }
+.ss-bar-fill.is-warn   { background:linear-gradient(90deg,#f5c24b,#f59e0b); }
+.ss-bar-fill.is-danger { background:linear-gradient(90deg,#f87171,#ef4444); }
+
 /* ===== Create-Site wizard ===== */
 .cw-body { padding-top: 10px; }
 .cw-steps { display:flex; align-items:center; justify-content:center; gap:6px; margin:4px 0 20px; }

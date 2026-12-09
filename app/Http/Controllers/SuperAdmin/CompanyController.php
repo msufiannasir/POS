@@ -66,15 +66,32 @@ class CompanyController extends Controller
             ->orderBy('id')
             ->get();
 
+        // Latest backup per company (one query, no N+1) for the "Backup health" column.
+        $lastBackups = [];
+        try {
+            if (\Illuminate\Support\Facades\Schema::hasTable('company_backups')) {
+                $latestIds = DB::table('company_backups')->selectRaw('MAX(id) as id')
+                    ->groupBy('company_id')->pluck('id');
+                $lastBackups = DB::table('company_backups')->whereIn('id', $latestIds)
+                    ->get(['company_id', 'status', 'finished_at', 'size_mb'])
+                    ->keyBy('company_id');
+            }
+        } catch (\Throwable $e) { /* table missing pre-migration */ }
+
         // Append the SaaS command-center fields each row needs: storage usage snapshot
-        // (used/limit/remaining/%), effective seat limit, and the plan's monthly price.
-        $rows = $companies->map(function (Company $c) {
+        // (used/limit/remaining/%), effective seat limit, the plan's monthly price, subscription
+        // state, and backup health.
+        $rows = $companies->map(function (Company $c) use ($lastBackups) {
             $arr          = $c->toArray();
             $meta         = $c->planMeta();
             $arr['storage']            = \App\Support\StorageMeter::summary($c);
             $arr['seat_limit']         = $c->seatLimit();
             $arr['plan_price_monthly'] = (int) ($meta['price_monthly'] ?? 0);
             $arr['plan_currency']      = $meta['currency'] ?? 'PKR';
+            $arr['subscription']       = \App\Support\Subscription::info($c);
+            $lb = $lastBackups[$c->id] ?? null;
+            $arr['backup_health']      = $lb->status ?? 'none';
+            $arr['backup_last_at']     = $lb->finished_at ?? null;
             return $arr;
         });
 
@@ -219,12 +236,6 @@ class CompanyController extends Controller
         $def   = $plans[$plan] ?? ($plans['basic'] ?? null);
         if (!$def) return;
 
-        $catalog = array_keys(config('features', []));
-        $granted = ($def['features'] ?? []) === '*'
-            ? $catalog
-            : array_values(array_intersect($catalog, (array) ($def['features'] ?? [])));
-        $disabled = array_values(array_diff($catalog, $granted));
-
         // Dates: a trial sets trial_ends_at; a paid plan sets subscription_ends_at (1 month).
         $trialDays = (int) config('plans.trial_days', 14);
         $trialEnds = $isTrial ? now()->addDays($trialDays)->toDateString() : null;
@@ -243,13 +254,32 @@ class CompanyController extends Controller
             DB::table('companies')->where('id', $company->id)->update($cols);
         }
 
-        // Seed the feature preset (rewrite only the super-admin's own rows for this company).
-        DB::transaction(function () use ($company, $disabled) {
-            DB::table('company_features')->where('company_id', $company->id)->where('scope', 'superadmin')->delete();
+        $this->seedPlanFeatures($company->id, $plan);
+    }
+
+    /**
+     * Seed a plan's feature preset: write a DISABLED company_features row (scope=superadmin) for
+     * every catalogue feature the plan does NOT include. Rewrites only the super-admin's own rows,
+     * so manual Feature-Control toggles (other scopes) compose on top. Reused by create + change-plan.
+     */
+    private function seedPlanFeatures(int $companyId, string $plan): void
+    {
+        $plans = config('plans.plans', []);
+        $def   = $plans[$plan] ?? ($plans['basic'] ?? null);
+        if (!$def) return;
+
+        $catalog = array_keys(config('features', []));
+        $granted = ($def['features'] ?? []) === '*'
+            ? $catalog
+            : array_values(array_intersect($catalog, (array) ($def['features'] ?? [])));
+        $disabled = array_values(array_diff($catalog, $granted));
+
+        DB::transaction(function () use ($companyId, $disabled) {
+            DB::table('company_features')->where('company_id', $companyId)->where('scope', 'superadmin')->delete();
             if (!empty($disabled)) {
                 $now  = now();
                 $rows = array_map(fn ($k) => [
-                    'company_id' => $company->id,
+                    'company_id' => $companyId,
                     'feature'    => $k,
                     'scope'      => 'superadmin',
                     'created_at' => $now,
@@ -258,6 +288,57 @@ class CompanyController extends Controller
                 DB::table('company_features')->insert($rows);
             }
         });
+    }
+
+    /**
+     * Super-admin "Renew / Extend / Change plan" (Phase 3). Writes subscription_ends_at so an
+     * expired shop unlocks (the new date syncs down to its desktop on reconnect).
+     *  - plan   (optional) : switch plan → re-seed its feature preset + backup_mode.
+     *  - months (optional) : extend subscription_ends_at by N months from max(now, current end).
+     *  - ends_at(optional) : set an explicit end date instead.
+     * Clears is_trial (a renewal makes it a paid subscription).
+     */
+    public function renewSubscription(Request $request, $id)
+    {
+        $data = $request->validate([
+            'plan'    => 'nullable|string|in:' . implode(',', array_keys(config('plans.plans', []))),
+            'months'  => 'nullable|integer|min:1|max:120',
+            'ends_at' => 'nullable|date',
+        ]);
+        $company = Company::withoutGlobalScopes()->findOrFail($id);
+
+        // Change plan first (re-seed features + backup_mode) if requested.
+        if (!empty($data['plan']) && $data['plan'] !== $company->plan) {
+            $def = config('plans.plans.' . $data['plan'], []);
+            $company->plan        = $data['plan'];
+            $company->backup_mode = $def['backup_mode'] ?? $company->backup_mode;
+            $this->seedPlanFeatures((int) $company->id, $data['plan']);
+        }
+
+        // New end date: explicit, else extend by months (default 1) from the later of now / current end.
+        if (!empty($data['ends_at'])) {
+            $newEnd = \Carbon\Carbon::parse($data['ends_at']);
+        } else {
+            $months  = (int) ($data['months'] ?? 1);
+            $current = $company->subscription_ends_at ? \Carbon\Carbon::parse($company->subscription_ends_at) : null;
+            $base    = ($current && $current->isFuture()) ? $current : now();
+            $newEnd  = $base->copy()->addMonths($months);
+        }
+
+        $company->subscription_ends_at = $newEnd->toDateString();
+        $company->is_trial = false;
+        $company->save();
+
+        \App\Models\ActivityLog::record(
+            'company.subscription_renew',
+            'Renewed ' . $company->name . ' (' . ($company->plan ?: 'basic') . ') until ' . $newEnd->toDateString(),
+            'company', $company->id, true
+        );
+
+        return response()->json([
+            'success'      => true,
+            'subscription' => \App\Support\Subscription::info($company->refresh()),
+        ]);
     }
 
     /**

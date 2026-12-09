@@ -1096,6 +1096,36 @@ const baseRoutes = [
                         /* webpackChunkName: "superadmin" */ "./views/app/pages/superadmin/companies"
                     )
             },
+            // Super-admin: SaaS command-center overview (KPIs + growth)
+            {
+                path: "/app/super-admin/overview",
+                name: "superadmin-overview",
+                meta: { superAdmin: true },
+                component: () =>
+                    import(
+                        /* webpackChunkName: "superadmin" */ "./views/app/pages/superadmin/overview"
+                    )
+            },
+            // Super-admin: subscriptions / subscribers (plan, renewal, status)
+            {
+                path: "/app/super-admin/subscriptions",
+                name: "superadmin-subscriptions",
+                meta: { superAdmin: true },
+                component: () =>
+                    import(
+                        /* webpackChunkName: "superadmin" */ "./views/app/pages/superadmin/subscriptions"
+                    )
+            },
+            // Super-admin: Admin Management (dedicated platform super-admin accounts)
+            {
+                path: "/app/super-admin/admins",
+                name: "superadmin-admins",
+                meta: { superAdmin: true },
+                component: () =>
+                    import(
+                        /* webpackChunkName: "superadmin" */ "./views/app/pages/superadmin/admins"
+                    )
+            },
             // Multi-tenancy — Super-admin: central Feature Control (per-site feature access)
             {
                 path: "/app/super-admin/feature-control",

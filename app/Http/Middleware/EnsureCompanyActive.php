@@ -34,6 +34,30 @@ class EnsureCompanyActive
                 Auth::logout();
                 return redirect('/login')->with('erro_login', 'Your company account has been suspended. Please contact support.');
             }
+
+            // "Last online": on the CLOUD, an authenticated request IS cloud contact. Throttled to
+            // once/hour so it's a cheap write. Skipped on desktop (local DB ≠ cloud contact).
+            if (config('sync.role') !== 'desktop'
+                && \Illuminate\Support\Facades\Schema::hasColumn('companies', 'last_verified_at')
+                && (!$company->last_verified_at || $company->last_verified_at->lt(now()->subHour()))) {
+                \Illuminate\Support\Facades\DB::table('companies')->where('id', $company->id)
+                    ->update(['last_verified_at' => now()]);
+            }
+
+            // Subscription expiry (Phase 3). Shadow-safe: wouldLock() logs in shadow mode and returns
+            // whether the shop is expired; we only actually block when enforcement is ON (shouldLock).
+            if (\App\Support\Subscription::wouldLock($company) && \App\Support\Subscription::shouldLock($company)) {
+                $mode = config('subscription.lock_mode', 'block');
+                $isWrite = in_array($request->method(), ['POST', 'PUT', 'PATCH', 'DELETE'], true);
+                if ($mode !== 'read_only' || $isWrite) {
+                    $msg = 'Your subscription has expired. Please renew to continue.';
+                    if ($request->expectsJson()) {
+                        return response()->json(['message' => $msg, 'subscription' => 'expired'], 423);
+                    }
+                    Auth::logout();
+                    return redirect('/login')->with('erro_login', $msg);
+                }
+            }
         }
 
         return $next($request);

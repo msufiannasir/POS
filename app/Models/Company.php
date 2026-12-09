@@ -22,6 +22,8 @@ class Company extends Model
         'plan', 'is_trial', 'subscription_ends_at', 'backup_mode', 'onedrive_folder',
         // Storage quota + seat limit (migration 2026_12_09, Phase 1). Nullable = inherit plan default.
         'storage_limit_mb', 'storage_used_mb', 'storage_calculated_at', 'seat_limit',
+        // Last successful cloud contact (Phase 3 — expiry display / offline safety).
+        'last_verified_at',
     ];
 
     // Desktop DB password: encrypted at rest; never in list/detail JSON (served by its own endpoint).
@@ -44,6 +46,7 @@ class Company extends Model
         'storage_used_mb'  => 'integer',
         'storage_calculated_at' => 'datetime',
         'seat_limit'       => 'integer',
+        'last_verified_at' => 'datetime',
     ];
 
     // ---------------- Plan + storage/seat resolution ----------------

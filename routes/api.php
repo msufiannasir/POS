@@ -852,6 +852,23 @@ Route::middleware(['auth:api', 'super_admin'])->prefix('super-admin')->group(fun
     // Storage quota (SaaS command center, Phase 1): set per-shop limit + recompute usage snapshot.
     Route::post('companies/{id}/storage-limit',     'SuperAdmin\CompanyController@setStorageLimit');
     Route::post('companies/{id}/storage-recompute', 'SuperAdmin\CompanyController@recomputeStorage');
+    // Subscription renew / extend / change-plan (SaaS command center, Phase 3).
+    Route::post('companies/{id}/renew',             'SuperAdmin\CompanyController@renewSubscription');
+    // Admin Management — dedicated super-admin accounts (separate platform logins).
+    Route::get('admins',                 'SuperAdmin\AdminController@index');
+    Route::post('admins',                'SuperAdmin\AdminController@store');
+    Route::post('admins/{id}/password',  'SuperAdmin\AdminController@resetPassword');
+    Route::post('admins/{id}/active',    'SuperAdmin\AdminController@setActive');
+    Route::delete('admins/{id}',         'SuperAdmin\AdminController@destroy');
+    // Overview + Subscriptions dashboards (SaaS command center, Phase 4): computed KPIs + subscriber list.
+    Route::get('metrics/overview',      'SuperAdmin\MetricsController@overview');
+    Route::get('metrics/subscriptions', 'SuperAdmin\MetricsController@subscriptions');
+    // Backup management (SaaS command center, Phase 2): health list + on-demand run + download + policy.
+    Route::get('backups',                       'SuperAdmin\BackupController@index');
+    Route::get('backups/download/{backupId}',   'SuperAdmin\BackupController@download');
+    Route::get('backups/{id}/history',          'SuperAdmin\BackupController@history');
+    Route::post('backups/{id}/run',             'SuperAdmin\BackupController@runNow');
+    Route::post('backups/{id}/policy',          'SuperAdmin\BackupController@setPolicy');
     Route::get('companies/{id}/users',       'SuperAdmin\CompanyController@users');
     // Password resets — super-admin can reset any company user's password, and change their own.
     Route::post('companies/{id}/users/{userId}/reset-password', 'SuperAdmin\CompanyController@resetUserPassword');

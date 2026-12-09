@@ -6,7 +6,10 @@
     <div class="sa-navbar-inner">
       <span class="sa-navbar-title"><i class="i-Administrator"></i> Super Admin</span>
 
+      <router-link class="sa-link" to="/app/super-admin/overview"><i class="i-Bar-Chart"></i> Overview</router-link>
       <router-link class="sa-link" to="/app/super-admin/companies"><i class="i-Administrator"></i> Sites</router-link>
+      <router-link class="sa-link" to="/app/super-admin/subscriptions"><i class="i-Credit-Card"></i> Subscriptions</router-link>
+      <router-link class="sa-link" to="/app/super-admin/admins"><i class="i-Lock-User"></i> Admin Management</router-link>
       <router-link class="sa-link" to="/app/super-admin/feature-control"><i class="i-Gears"></i> Feature Control</router-link>
       <router-link class="sa-link" to="/app/super-admin/branding"><i class="i-Photo-2"></i> Branding</router-link>
       <router-link class="sa-link" to="/app/super-admin/software-updates"><i class="i-Download"></i> Software Updates</router-link>
