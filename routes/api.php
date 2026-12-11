@@ -854,6 +854,8 @@ Route::middleware(['auth:api', 'super_admin'])->prefix('super-admin')->group(fun
     Route::post('companies/{id}/storage-recompute', 'SuperAdmin\CompanyController@recomputeStorage');
     // Subscription renew / extend / change-plan (SaaS command center, Phase 3).
     Route::post('companies/{id}/renew',             'SuperAdmin\CompanyController@renewSubscription');
+    // Cancel a paid subscription: downgrade to Basic (free) + clear the renewal date (reversible).
+    Route::post('companies/{id}/cancel-subscription', 'SuperAdmin\CompanyController@cancelSubscription');
     // Admin Management — dedicated super-admin accounts (separate platform logins).
     Route::get('admins',                 'SuperAdmin\AdminController@index');
     Route::post('admins',                'SuperAdmin\AdminController@store');

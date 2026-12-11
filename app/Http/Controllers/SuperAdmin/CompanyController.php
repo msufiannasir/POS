@@ -354,6 +354,38 @@ class CompanyController extends Controller
     }
 
     /**
+     * Cancel a paid subscription: downgrade the site to the Basic (free) plan, clear the
+     * renewal/trial dates, and re-seed the Basic feature preset. Reversible — a super-admin can
+     * set a paid plan again at any time via renewSubscription(). Logged for audit.
+     */
+    public function cancelSubscription($id)
+    {
+        $company = Company::withoutGlobalScopes()->findOrFail($id);
+        $S = \Illuminate\Support\Facades\Schema::class;
+
+        $company->plan = 'basic';
+        $company->backup_mode = config('plans.plans.basic.backup_mode', $company->backup_mode);
+        if ($S::hasColumn('companies', 'subscription_ends_at')) $company->subscription_ends_at = null;
+        if ($S::hasColumn('companies', 'trial_ends_at'))        $company->trial_ends_at = null;
+        if ($S::hasColumn('companies', 'is_trial'))             $company->is_trial = false;
+        $company->save();
+
+        // Re-seed Basic's feature preset (disables every feature not in Basic).
+        $this->seedPlanFeatures((int) $company->id, 'basic');
+
+        \App\Models\ActivityLog::record(
+            'company.subscription_cancel',
+            'Cancelled subscription for ' . $company->name . ' — downgraded to Basic (free)',
+            'company', $company->id, true
+        );
+
+        return response()->json([
+            'success'      => true,
+            'subscription' => \App\Support\Subscription::info($company->refresh()),
+        ]);
+    }
+
+    /**
      * Show a single company's detail (for the "click the name" panel).
      */
     public function show($id)

@@ -64,8 +64,10 @@
                   {{ row.days_left < 0 ? Math.abs(row.days_left) + 'd overdue' : row.days_left + 'd left' }}
                 </div>
               </td>
-              <td class="text-right">
-                <button class="sp-btn" @click="renew(row)"><i class="i-Repeat-2"></i> Renew</button>
+              <td class="text-right sp-actions">
+                <button class="sp-btn" @click="manage(row)" title="Change plan / renew"><i class="i-Repeat-2"></i> Manage plan</button>
+                <button v-if="(row.plan || 'basic') !== 'basic'" class="sp-btn sp-btn--danger"
+                        @click="cancelPlan(row)" title="Cancel paid plan — downgrade to Basic (free)">Cancel</button>
               </td>
             </tr>
             <tr v-if="!filtered.length"><td colspan="7" class="sp-empty">No subscribers match.</td></tr>
@@ -73,13 +75,18 @@
         </table>
       </div>
     </div>
+
+    <!-- Shared Renew / change plan modal -->
+    <renew-plan-modal ref="renewModal" @done="load" />
   </div>
 </template>
 
 <script>
 import axios from "axios";
+import RenewPlanModal from "../../../../components/RenewPlanModal.vue";
 
 export default {
+  components: { RenewPlanModal },
   data() {
     return {
       isLoading: true,
@@ -133,13 +140,20 @@ export default {
       let h = 0; for (const c of (n || '')) h = (h + c.charCodeAt(0)) % colors.length;
       return colors[h];
     },
-    renew(row) {
-      const months = window.prompt(`Extend "${row.name}" by how many months?`, '1');
-      if (months === null) return;
-      const n = parseInt(months, 10);
-      if (!n || n < 1) return;
-      axios.post(`super-admin/companies/${row.id}/renew`, { months: n }).then(({ data }) => {
-        this.$bvToast.toast(`${row.name} renewed until ${data.subscription.ends_at}`, { variant: 'success', title: 'Renewed', solid: true });
+    // Open the shared plan modal to change plan / renew. Renewal date lives in row.renewal_on.
+    manage(row) {
+      this.$refs.renewModal.open({
+        id: row.id,
+        name: row.name,
+        plan: row.plan,
+        endsAt: row.renewal_on,
+      });
+    },
+    // Cancel a paid plan → downgrade to Basic (free) + clear the renewal date (reversible).
+    cancelPlan(row) {
+      if (!confirm(`Cancel ${row.name}'s paid plan? It will be downgraded to Basic (free) and keep working on Basic features. You can set a paid plan again anytime.`)) return;
+      axios.post(`super-admin/companies/${row.id}/cancel-subscription`).then(() => {
+        this.$bvToast.toast(`${row.name} downgraded to Basic (free).`, { variant: 'warning', title: 'Subscription cancelled', solid: true });
         this.load();
       }).catch(e => this.$bvToast.toast((e.response && e.response.data && e.response.data.message) || 'Failed', { variant: 'danger', title: 'Error', solid: true }));
     },
@@ -191,8 +205,11 @@ export default {
 .sp-state--expired { background:#fdeaea; color:#ef4444; }
 .sp-state--none    { background:#eef1f5; color:#94a3b8; }
 
+.sp-actions { white-space:nowrap; }
 .sp-btn { border:1px solid #d9e2ff; background:#eef3ff; color:#2f6bff; font-size:12px; font-weight:600; padding:5px 12px; border-radius:8px; cursor:pointer; transition:.15s; }
 .sp-btn:hover { background:#dfe8ff; }
+.sp-btn--danger { border-color:#f3b4ae; background:#fdecec; color:#b42318; margin-left:6px; }
+.sp-btn--danger:hover { background:#fbdad7; }
 .sp-empty { text-align:center; color:#9aa3b2; padding:30px; }
 
 @media (max-width:1100px){ .sp-stats { grid-template-columns:repeat(2,1fr); } }
