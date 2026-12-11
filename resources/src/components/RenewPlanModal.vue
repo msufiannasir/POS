@@ -36,8 +36,13 @@
       </div>
     </div>
 
-    <div class="rp-step"><b>2.</b> Billing period</div>
-    <div class="rp-period">
+    <div class="rp-step"><b>2.</b> Subscription time</div>
+    <label class="rp-extend">
+      <input type="checkbox" v-model="extend" />
+      <span><strong>Also extend the subscription</strong> — add more time. Leave this off to just change the plan &amp; features and keep the current expiry date (no day stacking).</span>
+    </label>
+
+    <div v-if="extend" class="rp-period">
       <div v-for="m in [1,3,6,12]" :key="m" class="rp-per" :class="{ sel: renewMonths === m }" @click="renewMonths = m">
         {{ m }} month<span v-if="m > 1">s</span>
       </div>
@@ -45,9 +50,12 @@
 
     <div class="rp-summary">
       <i class="i-Calendar-4"></i>
-      <div>
-        Set <strong>{{ renewPlanName }}</strong> for <strong>{{ renewMonths }} month<span v-if="renewMonths > 1">s</span></strong>
+      <div v-if="extend">
+        Renew <strong>{{ renewPlanName }}</strong> for <strong>{{ renewMonths }} month<span v-if="renewMonths > 1">s</span></strong>
         <span v-if="renewExpiryPreview">&nbsp;·&nbsp; new expiry <strong>{{ renewExpiryPreview }}</strong></span>
+      </div>
+      <div v-else>
+        Change plan to <strong>{{ renewPlanName }}</strong> &nbsp;·&nbsp; subscription expiry unchanged<span v-if="target && target.endsAt"> (<strong>{{ fmtDate(target.endsAt) }}</strong>)</span>
       </div>
     </div>
     <div class="rp-warn" v-if="target && renewPlan !== (target.plan || 'basic')">
@@ -58,7 +66,7 @@
     <div class="rp-foot">
       <b-button variant="outline-secondary" @click="$bvModal.hide(modalId)" :disabled="renewBusy">Cancel</b-button>
       <b-button variant="primary" :disabled="renewBusy || !renewPlan" @click="confirmRenew">
-        <i :class="renewBusy ? 'i-Loading' : 'i-Yes'" class="mr-1"></i>{{ renewBusy ? 'Applying…' : 'Apply plan & renew' }}
+        <i :class="renewBusy ? 'i-Loading' : 'i-Yes'" class="mr-1"></i>{{ renewBusy ? 'Applying…' : (extend ? 'Apply plan & renew' : 'Apply plan change') }}
       </b-button>
     </div>
   </b-modal>
@@ -75,6 +83,7 @@ export default {
       target: null,      // { id, name, plan, endsAt }
       renewPlan: "",
       renewMonths: 1,
+      extend: false,     // OFF = change plan/features only (keep expiry); ON = add months
       renewBusy: false,
       // Display mirror of config/plans.php (the backend maps the chosen key to features).
       plans: [
@@ -118,6 +127,7 @@ export default {
       this.target = target || null;
       this.renewPlan = (target && target.plan) || "basic";
       this.renewMonths = 1;
+      this.extend = false;   // default: just change the plan, don't touch the expiry
       this.renewBusy = false;
       this.$bvModal.show(this.modalId);
     },
@@ -125,10 +135,12 @@ export default {
       if (!this.target || !this.renewPlan || this.renewBusy) return;
       const t = this.target;
       this.renewBusy = true;
-      axios.post(`super-admin/companies/${t.id}/renew`, { plan: this.renewPlan, months: this.renewMonths })
+      axios.post(`super-admin/companies/${t.id}/renew`, { plan: this.renewPlan, months: this.renewMonths, extend: this.extend })
         .then(({ data }) => {
-          this.$bvToast.toast(`${t.name} set to ${this.renewPlanName} until ${data.subscription.ends_at}`,
-            { variant: "success", title: "Plan updated", solid: true });
+          const msg = this.extend
+            ? `${t.name} renewed (${this.renewPlanName}) until ${data.subscription.ends_at}`
+            : `${t.name} changed to ${this.renewPlanName} — expiry unchanged`;
+          this.$bvToast.toast(msg, { variant: "success", title: "Plan updated", solid: true });
           this.$bvModal.hide(this.modalId);
           this.$emit("done", { id: t.id, subscription: data.subscription });
         })
@@ -182,6 +194,10 @@ export default {
 .ss-renew-modal .rp-feat li.ok { color:#3a4149; } .ss-renew-modal .rp-feat li.ok i { color:#1e9e57; }
 .ss-renew-modal .rp-feat li.no { color:#aeb4bc; text-decoration:line-through; } .ss-renew-modal .rp-feat li.no i { color:#d99; }
 
+.ss-renew-modal .rp-extend { display:flex; gap:10px; align-items:flex-start; margin:0 0 14px; padding:11px 14px;
+  background:#f6f9ff; border:1px solid #dbe6ff; border-radius:10px; font-size:12.5px; color:#3a4149; cursor:pointer; }
+.ss-renew-modal .rp-extend input { margin-top:2px; width:16px; height:16px; flex:0 0 auto; cursor:pointer; }
+.ss-renew-modal .rp-extend strong { color:#2a2f36; }
 .ss-renew-modal .rp-period { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px; }
 .ss-renew-modal .rp-per { border:1.5px solid #e6e9ee; border-radius:10px; padding:9px 18px; font-size:13px;
   font-weight:700; color:#4b5563; cursor:pointer; background:#fff; transition:.15s; }

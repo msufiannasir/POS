@@ -316,6 +316,7 @@ class CompanyController extends Controller
             'plan'    => 'nullable|string|in:' . implode(',', array_keys(config('plans.plans', []))),
             'months'  => 'nullable|integer|min:1|max:120',
             'ends_at' => 'nullable|date',
+            'extend'  => 'nullable|boolean',   // only extend the expiry when explicitly asked
         ]);
         $company = Company::withoutGlobalScopes()->findOrFail($id);
 
@@ -327,23 +328,31 @@ class CompanyController extends Controller
             $this->seedPlanFeatures((int) $company->id, $data['plan']);
         }
 
-        // New end date: explicit, else extend by months (default 1) from the later of now / current end.
-        if (!empty($data['ends_at'])) {
-            $newEnd = \Carbon\Carbon::parse($data['ends_at']);
-        } else {
-            $months  = (int) ($data['months'] ?? 1);
-            $current = $company->subscription_ends_at ? \Carbon\Carbon::parse($company->subscription_ends_at) : null;
-            $base    = ($current && $current->isFuture()) ? $current : now();
-            $newEnd  = $base->copy()->addMonths($months);
+        // Extend the subscription ONLY when asked (the modal's "Also extend" toggle) or when an
+        // explicit end date is given. A plan switch on its own leaves the current expiry untouched —
+        // so changing the plan several times no longer stacks days onto the renewal date.
+        $extend = !empty($data['extend']) || !empty($data['ends_at']);
+        $newEnd = null;
+        if ($extend) {
+            if (!empty($data['ends_at'])) {
+                $newEnd = \Carbon\Carbon::parse($data['ends_at']);
+            } else {
+                $months  = (int) ($data['months'] ?? 1);
+                $current = $company->subscription_ends_at ? \Carbon\Carbon::parse($company->subscription_ends_at) : null;
+                $base    = ($current && $current->isFuture()) ? $current : now();
+                $newEnd  = $base->copy()->addMonths($months);
+            }
+            $company->subscription_ends_at = $newEnd->toDateString();
+            $company->is_trial = false;
         }
 
-        $company->subscription_ends_at = $newEnd->toDateString();
-        $company->is_trial = false;
         $company->save();
 
         \App\Models\ActivityLog::record(
-            'company.subscription_renew',
-            'Renewed ' . $company->name . ' (' . ($company->plan ?: 'basic') . ') until ' . $newEnd->toDateString(),
+            $extend ? 'company.subscription_renew' : 'company.plan_change',
+            $extend
+                ? 'Renewed ' . $company->name . ' (' . ($company->plan ?: 'basic') . ') until ' . $newEnd->toDateString()
+                : 'Changed ' . $company->name . ' plan to ' . ($company->plan ?: 'basic') . ' (expiry unchanged)',
             'company', $company->id, true
         );
 
