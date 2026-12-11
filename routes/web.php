@@ -43,6 +43,9 @@ Route::middleware(['auth:web', 'super_admin'])
     ->post('/super-admin/impersonate/{id}', 'SuperAdmin\CompanyController@impersonate');
 Route::middleware(['auth:web'])
     ->post('/super-admin/stop-impersonate', 'SuperAdmin\CompanyController@stopImpersonate');
+// Reliable impersonation status for the SPA banner (reads the web session's impersonator_id).
+Route::middleware(['auth:web'])
+    ->get('/super-admin/impersonation-status', 'SuperAdmin\CompanyController@impersonationStatus');
 
 Route::get('password/find/{token}', 'PasswordResetController@find');
 

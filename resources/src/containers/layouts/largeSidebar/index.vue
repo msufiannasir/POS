@@ -7,7 +7,7 @@
   </sa-console>
 
   <!-- Normal POS app layout -->
-  <div v-else class="app-admin-wrap layout-sidebar-large clearfix" :class="{ 'has-sa-bar': isSuperAdmin, 'has-sub-bar': !!subBanner }">
+  <div v-else class="app-admin-wrap layout-sidebar-large clearfix" :class="{ 'has-sa-bar': isSuperAdmin, 'has-sub-bar': !!subBanner, 'has-imp-bar': !!impersonatingCompany }">
     <!-- Subscription / trial expiry bar: a FULL-WIDTH strip ABOVE the header (normal document
          flow → it pushes the header down and can never overlap or hide the menu). Shows only
          inside the warning window (last `warn_days`) or once expired. -->
@@ -92,12 +92,22 @@ export default {
   },
   data() {
     return {
-      impersonatingCompany: localStorage.getItem("impersonating_company") || null,
+      // Authoritative impersonation status from the web session (loaded in mounted()).
+      serverImpersonation: null,
     };
   },
   computed: {
     ...mapGetters(["getSideBarToggleProperties", "currentUser"]),
     isSuperAdmin() { return !!(this.currentUser && this.currentUser.is_super_admin); },
+    // Impersonation banner source. Once the server status has loaded it is authoritative (reliable,
+    // not dependent on localStorage). Before it loads we use the localStorage hint set at impersonate
+    // time so the banner appears instantly.
+    impersonatingCompany() {
+      if (this.serverImpersonation) {
+        return this.serverImpersonation.impersonating ? (this.serverImpersonation.company || "this shop") : null;
+      }
+      return localStorage.getItem("impersonating_company") || null;
+    },
     // get_user_auth hasn't resolved on first paint, so currentUser is empty for ~2-3s. We use
     // this to tell "user not loaded yet" apart from "loaded and not a super-admin".
     userLoaded() { return !!(this.currentUser && this.currentUser.username); },
@@ -134,6 +144,13 @@ export default {
         text: "Your " + kind + " " + left + " — please renew to avoid your account being suspended." };
     },
   },
+  mounted() {
+    // Ask the server (web session) whether we are impersonating, so the "Return to Super Admin"
+    // banner is reliable regardless of the localStorage hint. Silent on failure.
+    axios.get("/super-admin/impersonation-status", { baseURL: "" })
+      .then(({ data }) => { this.serverImpersonation = data || { impersonating: false }; })
+      .catch(() => { /* keep the localStorage fallback */ });
+  },
   methods: {
     goSignIn() { window.location.href = "/login"; },
     // Renew: open WhatsApp to the support number if one is configured, else a "contact support" toast.
@@ -152,7 +169,6 @@ export default {
     returnToSuperAdmin() {
       axios.post("/super-admin/stop-impersonate", {}, { baseURL: '' }).then(({ data }) => {
         localStorage.removeItem("impersonating_company");
-        this.impersonatingCompany = null;
         window.location.href = (data && data.redirect) || "/app/super-admin/companies";
       }).catch(() => {
         // even if the session already expired, clear the flag and go back
@@ -192,6 +208,11 @@ export default {
 .has-sub-bar .main-content-wrap { margin-top: 124px !important; }
 /* Super-admin second bar (SuperAdminBar) is fixed too in some themes — keep it below the strip. */
 .has-sub-bar.has-sa-bar .main-content-wrap { margin-top: 124px !important; }
+
+/* Impersonation banner (fixed, ~34px) — drop the fixed header + content below it so it never
+   covers the menu. */
+.has-imp-bar .main-header { top: 34px !important; }
+.has-imp-bar .main-content-wrap { margin-top: 114px !important; }
 
 /* ---- Horizontal top menu mode ----
    The main navigation now lives in the top header (TopMenu.vue). Hide the old

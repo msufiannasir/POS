@@ -22,7 +22,10 @@
         <div v-else-if="p.key === 'max'" class="rp-ribbon">POPULAR</div>
         <div class="rp-phead">
           <span class="rp-radio"><i v-if="renewPlan === p.key" class="i-Yes"></i></span>
-          <div class="rp-pname">{{ p.name }}</div>
+          <div>
+            <div class="rp-pname">{{ p.name }}</div>
+            <div class="rp-pprice">{{ planPriceLabel(p) }}</div>
+          </div>
         </div>
         <div class="rp-specs" v-if="planSpecs[p.key]">
           <span class="rp-chip">{{ planSpecs[p.key].seats }}</span>
@@ -58,6 +61,10 @@
         Change plan to <strong>{{ renewPlanName }}</strong> &nbsp;·&nbsp; subscription expiry unchanged<span v-if="target && target.endsAt"> (<strong>{{ fmtDate(target.endsAt) }}</strong>)</span>
       </div>
     </div>
+    <div class="rp-total">
+      <span>{{ extend ? ('Total for ' + renewMonths + ' month' + (renewMonths > 1 ? 's' : '')) : 'Monthly price' }}</span>
+      <strong>{{ totalDisplay }}</strong>
+    </div>
     <div class="rp-warn" v-if="target && renewPlan !== (target.plan || 'basic')">
       <i class="i-Danger"></i>
       <div>This sets the site's features to <strong>exactly the {{ renewPlanName }} plan</strong> — features in the plan turn <strong>on</strong>, anything not in it turns <strong>off</strong>. You can fine-tune later in <strong>Feature Control</strong>.</div>
@@ -86,14 +93,15 @@ export default {
       extend: false,     // OFF = change plan/features only (keep expiry); ON = add months
       renewBusy: false,
       // Display mirror of config/plans.php (the backend maps the chosen key to features).
+      // Monthly price per plan in each currency. PLACEHOLDERS — set the real numbers here.
       plans: [
-        { key: "basic", name: "Basic",
+        { key: "basic", name: "Basic", priceMonthly: { PKR: 0, USD: 0 },
           included: ["Full offline POS (desktop .exe)", "All core POS features", "Version update on request", "Local backups — manual only"],
           excluded: ["Automatic daily backup", "Cloud backups", "Mobile selling", "AI features"] },
-        { key: "max", name: "Max",
+        { key: "max", name: "Max", priceMonthly: { PKR: 3000, USD: 10 },
           included: ["Always on the latest version", "Mobile selling — 1 salesperson", "Mobile product create / update + photos", "Mobile invoice sharing (text)", "Automatic daily backup saved on your PC", "Cloud backups kept 1 month"],
           excluded: ["AI features"] },
-        { key: "pro", name: "Pro",
+        { key: "pro", name: "Pro", priceMonthly: { PKR: 6000, USD: 20 },
           included: ["Desktop app + cloud, both active", "Two-way sync (offline + cloud)", "Multi-device mobile selling", "Mobile PDF invoice sharing", "Upload old bill pictures (AI reads them)", "Payment-proof attachments", "Automatic daily backup saved on your PC", "Cloud backups kept 1 week"],
           excluded: [] },
       ],
@@ -119,10 +127,35 @@ export default {
       d.setMonth(d.getMonth() + (this.renewMonths || 1));
       return d.toISOString().slice(0, 10);
     },
+    // Which currency to price in — the shop's ($/USD → USD, otherwise PKR).
+    priceCur() {
+      const c = this.target && this.target.currency;
+      return c === "$" || c === "USD" ? "USD" : "PKR";
+    },
+    // Monthly price of the selected plan in the shop's currency.
+    selectedMonthly() {
+      const p = this.plans.find((x) => x.key === this.renewPlan);
+      return p ? (p.priceMonthly[this.priceCur] || 0) : 0;
+    },
+    // Grand total: when extending, monthly × months; otherwise just the monthly price.
+    totalDisplay() {
+      const months = this.extend ? (this.renewMonths || 1) : 1;
+      return this.fmtMoney(this.selectedMonthly * months);
+    },
   },
   methods: {
     fmtDate(d) { return d ? String(d).slice(0, 10) : ""; },
-    // Called by the parent via ref: open({ id, name, plan, endsAt }).
+    // Format an amount in the shop's currency ($ before, PKR label before).
+    fmtMoney(amount) {
+      const n = Number(amount) || 0;
+      return this.priceCur === "USD" ? "$" + n.toLocaleString() : "PKR " + n.toLocaleString();
+    },
+    // Per-card price label ("Free" or "PKR 3,000 / mo").
+    planPriceLabel(plan) {
+      const p = plan.priceMonthly ? (plan.priceMonthly[this.priceCur] || 0) : 0;
+      return p > 0 ? this.fmtMoney(p) + " / mo" : "Free";
+    },
+    // Called by the parent via ref: open({ id, name, plan, endsAt, currency }).
     open(target) {
       this.target = target || null;
       this.renewPlan = (target && target.plan) || "basic";
@@ -184,7 +217,8 @@ export default {
 .ss-renew-modal .rp-radio { width:20px; height:20px; border-radius:50%; border:2px solid #cdd4dd; flex:0 0 auto;
   display:inline-flex; align-items:center; justify-content:center; color:#7c5cff; font-size:12px; }
 .ss-renew-modal .rp-plan.sel .rp-radio { border-color:#7c5cff; }
-.ss-renew-modal .rp-pname { font-weight:800; font-size:17px; color:#2a2f36; }
+.ss-renew-modal .rp-pname { font-weight:800; font-size:17px; color:#2a2f36; line-height:1.1; }
+.ss-renew-modal .rp-pprice { font-size:12.5px; font-weight:700; color:#1e9e57; margin-top:2px; }
 .ss-renew-modal .rp-specs { display:flex; gap:6px; flex-wrap:wrap; margin:10px 0 9px; }
 .ss-renew-modal .rp-chip { font-size:10.5px; font-weight:700; background:#f1f3f8; color:#4b5563;
   border-radius:20px; padding:2px 8px; }
@@ -208,6 +242,10 @@ export default {
   border-radius:10px; padding:12px 14px; font-size:13px; color:#334155; margin-bottom:12px; }
 .ss-renew-modal .rp-summary i { font-size:18px; color:#2f6bff; }
 .ss-renew-modal .rp-summary strong { color:#2a2f36; }
+.ss-renew-modal .rp-total { display:flex; align-items:center; justify-content:space-between; gap:10px;
+  padding:12px 16px; margin-bottom:12px; background:#f3f1fb; border:1px solid #e2ddf5; border-radius:10px;
+  font-size:14px; font-weight:600; color:#4b4760; }
+.ss-renew-modal .rp-total strong { font-size:20px; font-weight:800; color:#5331d6; }
 .ss-renew-modal .rp-warn { display:flex; gap:9px; background:#fff8ec; border:1px solid #ffe3b0; border-radius:10px;
   padding:11px 14px; font-size:12.5px; color:#7a5b16; margin-bottom:4px; }
 .ss-renew-modal .rp-warn i { font-size:15px; color:#d99500; flex:0 0 auto; }

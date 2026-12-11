@@ -243,11 +243,24 @@ window.axios.defaults.headers.common['X-Requested-With'] = 'XMLHttpRequest';
     }
   } catch (e) { /* never let this block boot */ }
 
-  // Phase 5: register the service worker so the shell opens offline after one visit.
+  // Service worker: on real hosts, register it so the shell opens offline after one visit.
+  // On localhost (local development) DO NOT register it — and actively unregister any SW left
+  // over from a previous build + clear its caches — so local edits always serve fresh with a
+  // plain refresh (no stale cache, no hard-reload, no manual rebuild of the cache list).
+  var __isLocalDev = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
   if ("serviceWorker" in navigator) {
-    window.addEventListener("load", function () {
-      navigator.serviceWorker.register("/sw.js").catch(function () {});
-    });
+    if (__isLocalDev) {
+      navigator.serviceWorker.getRegistrations()
+        .then(function (regs) { regs.forEach(function (r) { r.unregister(); }); })
+        .catch(function () {});
+      if (window.caches && caches.keys) {
+        caches.keys().then(function (keys) { keys.forEach(function (k) { caches.delete(k); }); }).catch(function () {});
+      }
+    } else {
+      window.addEventListener("load", function () {
+        navigator.serviceWorker.register("/sw.js").catch(function () {});
+      });
+    }
   }
 
   // PWA install capture — used by the super-admin "Install now on this device" button

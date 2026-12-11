@@ -1101,6 +1101,26 @@ class CompanyController extends Controller
      * (Routed WITHOUT the super_admin middleware — the caller is currently the
      * impersonated company owner, not the super-admin.)
      */
+    /**
+     * Impersonation status for the SPA's "Return to Super Admin" banner. Reads the WEB session's
+     * impersonator_id (authoritative) so the banner never depends on a localStorage hint.
+     */
+    public function impersonationStatus(Request $request)
+    {
+        $impersonatorId = null;
+        try { $impersonatorId = $request->session()->get('impersonator_id'); } catch (\Throwable $e) {}
+        $company = null;
+        $u = auth('web')->user() ?: $request->user();
+        if ($impersonatorId && $u) {
+            $company = $u->company_id ? optional(\App\Models\Company::find($u->company_id))->name : null;
+            if (!$company) $company = $u->username ?: 'this shop';
+        }
+        return response()->json([
+            'impersonating' => $impersonatorId ? true : false,
+            'company'       => $company,
+        ]);
+    }
+
     public function stopImpersonate(Request $request)
     {
         // The original super-admin identity is read from the SERVER session only —

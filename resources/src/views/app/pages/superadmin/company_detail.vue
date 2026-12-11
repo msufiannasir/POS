@@ -391,7 +391,7 @@ export default {
     makeToast(variant, msg) { this.$bvToast.toast(msg, { variant, solid: true, title: "Super Admin" }); },
     // ---- subscription ----
     renew() {
-      this.$refs.renewModal.open({ id: this.company.id, name: this.company.name, plan: this.company.plan, endsAt: this.company.subscription && this.company.subscription.ends_at });
+      this.$refs.renewModal.open({ id: this.company.id, name: this.company.name, plan: this.company.plan, endsAt: this.company.subscription && this.company.subscription.ends_at, currency: this.company.currency_symbol });
     },
     cancelPlan() {
       if (!confirm(`Cancel ${this.company.name}'s paid plan? It will be downgraded to Basic (free) and keep working on Basic features.`)) return;

@@ -147,6 +147,7 @@ export default {
         name: row.name,
         plan: row.plan,
         endsAt: row.renewal_on,
+        currency: row.currency,
       });
     },
     // Cancel a paid plan → downgrade to Basic (free) + clear the renewal date (reversible).
