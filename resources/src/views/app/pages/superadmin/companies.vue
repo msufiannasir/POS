@@ -47,7 +47,6 @@
         <table class="ss-tbl">
           <thead>
             <tr>
-              <th class="ss-th-caret"></th>
               <th>Company</th>
               <th class="ss-th-plan">Plan</th>
               <th class="ss-th-usage">Usage</th>
@@ -57,11 +56,8 @@
           </thead>
           <tbody>
             <template v-for="row in pagedCompanies">
-              <!-- summary row -->
-              <tr :key="row.id" class="ss-tr" :class="{ open: expandedId === row.id }">
-                <td class="ss-td-caret" @click="toggleExpand(row.id)">
-                  <span class="ss-caret">&#9654;</span>
-                </td>
+              <!-- summary row (click the name to open the full site page) -->
+              <tr :key="row.id" class="ss-tr">
                 <td>
                   <a href="#" @click.prevent="openSitePage(row)" class="ss-cname" title="Open full site page">{{ row.name }}</a>
                 </td>
@@ -116,101 +112,10 @@
                   </b-dropdown>
                 </td>
               </tr>
-
-              <!-- expanded detail panel -->
-              <tr v-if="expandedId === row.id" :key="row.id + '-detail'" class="ss-detail-row">
-                <td colspan="6">
-                  <div class="ss-panel">
-                    <!-- key metrics -->
-                    <div class="ss-pstats">
-                      <div class="ss-pstat"><div class="v ss-c-blue">#{{ row.id }}</div><div class="l">Site ID</div></div>
-                      <div class="ss-pstat"><div class="v ss-c-indigo">{{ row.users_count }}</div><div class="l">Users</div></div>
-                      <div class="ss-pstat"><div class="v ss-c-green">{{ row.products_count }}</div><div class="l">Products</div></div>
-                      <div class="ss-pstat"><div class="v ss-c-amber">{{ row.sales_count }}</div><div class="l">Sales</div></div>
-                    </div>
-
-                    <!-- info cards -->
-                    <div class="ss-pgrid">
-                      <div class="ss-pcard">
-                        <div class="ss-pcard-t">Storage</div>
-                        <template v-if="row.storage">
-                          <div class="ss-pcard-big">{{ row.storage.used_human }} / {{ row.storage.limit_human }} ({{ row.storage.percent }}%)</div>
-                          <div class="ss-bar">
-                            <div class="ss-bar-fill"
-                              :class="row.storage.over_limit ? 'is-danger' : (row.storage.percent > 80 ? 'is-warn' : 'is-ok')"
-                              :style="{ width: Math.min(100, Math.max(2, row.storage.percent)) + '%' }"></div>
-                          </div>
-                        </template>
-                        <span v-else class="ss-dim ss-pcard-big">—</span>
-                        <a href="#" class="ss-plink" @click.prevent="increaseStorage(row)"><i class="i-Add"></i> Increase storage</a>
-                      </div>
-
-                      <div class="ss-pcard">
-                        <div class="ss-pcard-t">Backup</div>
-                        <div class="ss-pcard-big">
-                          <span class="ss-badge" :class="'ss-backup--' + row.backup_health">
-                            <span class="ss-dot"></span>{{ backupLabel(row.backup_health) }}
-                          </span>
-                          <span v-if="row.backup_last_at" class="ss-pcard-note">{{ fmtDate(row.backup_last_at) }}</span>
-                        </div>
-                        <a href="#" class="ss-plink" @click.prevent="openBackup(row)"><i class="i-Data-Backup"></i> Backup now</a>
-                      </div>
-
-                      <div class="ss-pcard">
-                        <div class="ss-pcard-t">Subscription</div>
-                        <div class="ss-pcard-big">
-                          <template v-if="row.subscription">
-                            <span class="ss-badge" :class="'ss-sub--' + row.subscription.state">{{ row.subscription.state }}</span>
-                            <span v-if="row.subscription.ends_at" class="ss-pcard-note">{{ subDaysLabel(row.subscription) }}</span>
-                          </template>
-                          <span v-else class="ss-dim">None</span>
-                        </div>
-                        <a href="#" class="ss-plink" @click.prevent="renewSubscription(row)"><i class="i-Repeat-2"></i> Renew / change plan</a>
-                      </div>
-
-                      <div class="ss-pcard">
-                        <div class="ss-pcard-t">Customer link</div>
-                        <template v-if="row.primary_domain">
-                          <a :href="'https://' + row.primary_domain" target="_blank" rel="noopener"
-                             class="ss-pcard-link" title="Open the customer's site">{{ row.primary_domain }}</a>
-                          <a href="#" class="ss-plink" @click.prevent="copyLink(row.primary_domain)"><i class="i-Copy"></i> Copy link</a>
-                        </template>
-                        <span v-else class="ss-dim ss-pcard-big">No link yet</span>
-                      </div>
-                    </div>
-
-                    <!-- per-site switches (preserved from the old Offline / Currency columns) -->
-                    <div class="ss-psettings">
-                      <div class="ss-pset">
-                        <span class="ss-pset-lbl">Offline selling</span>
-                        <b-form-checkbox switch :checked="row.offline_enabled != 0"
-                          @change="toggleOffline(row, $event)"
-                          title="Allow this site's users to sell/buy while offline"/>
-                      </div>
-                      <div class="ss-pset">
-                        <span class="ss-pset-lbl">Currency</span>
-                        <b-form-select size="sm" style="width:120px"
-                          :value="currencyKey(row.currency_symbol)"
-                          :options="currencyOptions"
-                          @change="setCurrency(row, $event)"
-                          title="Set this site's selling currency ($ or PKR)"/>
-                      </div>
-                    </div>
-
-                    <!-- quick actions -->
-                    <div class="ss-pactions">
-                      <b-button size="sm" variant="primary" @click="openSitePage(row)"><i class="i-Settings mr-1"></i> Manage site</b-button>
-                      <b-button size="sm" variant="outline-primary" @click="openBackup(row)">Backup now</b-button>
-                      <b-button size="sm" variant="outline-primary" @click="renewSubscription(row)">Renew</b-button>
-                      <b-button size="sm" variant="outline-primary" @click="impersonate(row)">Impersonate</b-button>
-                    </div>
-                  </div>
-                </td>
-              </tr>
             </template>
 
             <tr v-if="!pagedCompanies.length">
-              <td colspan="6" class="ss-empty">No companies found.</td>
+              <td colspan="5" class="ss-empty">No companies found.</td>
             </tr>
           </tbody>
         </table>
@@ -884,7 +789,6 @@ export default {
       statusFilter: "",
       currentPage: 1,
       perPage: 10,
-      expandedId: null,   // id of the row whose detail panel is open (click a row to expand)
       impUsers: [],
       impCompany: null,
       // Password reset (super-admin): reset any company user's password + change own.
@@ -1070,9 +974,7 @@ export default {
     pageCount(n) { if (this.currentPage > n) this.currentPage = n; },
   },
   methods: {
-    // Open/close a row's inline detail panel (clean table → click a company to expand).
-    toggleExpand(id) { this.expandedId = this.expandedId === id ? null : id; },
-    // Open the full single-site command-center page (click the site name / Manage site).
+    // Open the full single-site command-center page (click the site name).
     openSitePage(row) { this.$router.push("/app/super-admin/companies/" + row.id); },
     // ---- SaaS command-center column helpers (storage / backup / subscription) ----
     apiError(e) { return (e && e.response && e.response.data && e.response.data.message) || 'Request failed'; },
