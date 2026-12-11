@@ -14,7 +14,6 @@
         <div class="sac-group">Platform</div>
         <router-link class="sac-link" to="/app/super-admin/overview"><i class="i-Bar-Chart"></i><span>Overview</span></router-link>
         <router-link class="sac-link" to="/app/super-admin/companies"><i class="i-Shop-2"></i><span>Customers</span></router-link>
-        <router-link class="sac-link" to="/app/super-admin/subscriptions"><i class="i-Credit-Card"></i><span>Subscriptions</span></router-link>
         <router-link class="sac-link" to="/app/super-admin/admins"><i class="i-Administrator"></i><span>Admin Management</span></router-link>
 
         <div class="sac-group">Configuration</div>

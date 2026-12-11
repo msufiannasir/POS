@@ -79,15 +79,25 @@
         <div class="cd-grid2">
           <div class="cd-card">
             <h3>Quick settings</h3>
-            <div class="cd-quick">
+            <div class="cd-setrow">
               <div>
                 <div class="cd-qlbl">Offline selling</div>
-                <b-form-checkbox switch :checked="company.offline_enabled != 0" @change="toggleOffline($event)" class="mt-1"/>
+                <div class="cd-qhint">Let this shop sell &amp; buy while offline</div>
               </div>
+              <div class="cd-switch-wrap">
+                <button type="button" class="cd-switch" :class="{ on: company.offline_enabled != 0 }"
+                        @click="toggleOffline(company.offline_enabled == 0)" :aria-pressed="company.offline_enabled != 0">
+                  <span class="cd-switch-knob"></span>
+                </button>
+                <span class="cd-switch-text">{{ company.offline_enabled != 0 ? 'On' : 'Off' }}</span>
+              </div>
+            </div>
+            <div class="cd-setrow">
               <div>
                 <div class="cd-qlbl">Currency</div>
-                <b-form-select size="sm" style="width:120px" :value="currencyKey(company.currency_symbol)" :options="currencyOptions" @change="setCurrency($event)" class="mt-1"/>
+                <div class="cd-qhint">The shop's selling currency</div>
               </div>
+              <b-form-select size="sm" class="cd-currency" :value="currencyKey(company.currency_symbol)" :options="currencyOptions" @change="setCurrency($event)"/>
             </div>
           </div>
           <div class="cd-card">
@@ -422,7 +432,9 @@ export default {
       }).catch(e => this.makeToast("danger", this.apiError(e))).then(() => { this.backupBusy = false; });
     },
     // ---- quick settings ----
-    currencyKey(symbol) { return symbol === "$" ? "USD" : (symbol === "PKR" ? "PKR" : null); },
+    // Map the stored symbol to a dropdown option. Only $/PKR are supported, so anything
+    // else (or blank) shows as PKR rather than leaving the select empty.
+    currencyKey(symbol) { return symbol === "$" ? "USD" : "PKR"; },
     setCurrency(val) {
       axios.put(`super-admin/companies/${this.company.id}/currency`, { currency: val }).then(({ data }) => {
         this.company.currency_symbol = data.currency.symbol; this.makeToast("success", data.message);
@@ -598,8 +610,17 @@ export default {
 .cd-sub--active { background:#e7f7f0; color:#17a673; } .cd-sub--trial { background:#e5f6f6; color:#0ea5a5; }
 .cd-sub--grace { background:#fff4e5; color:#d97706; } .cd-sub--expired { background:#fdeaea; color:#ef4444; } .cd-sub--none { background:#eef1f5; color:#94a3b8; }
 .cd-backup--completed { background:#e7f7f0; color:#17a673; } .cd-backup--running { background:#eaf1ff; color:#2f6bff; } .cd-backup--failed { background:#fdeaea; color:#ef4444; } .cd-backup--none { background:#eef1f5; color:#94a3b8; }
-.cd-quick { display:flex; gap:40px; flex-wrap:wrap; }
-.cd-qlbl { font-size:11px; text-transform:uppercase; letter-spacing:.03em; color:#8a8aa0; font-weight:700; }
+.cd-setrow { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:13px 0; border-top:1px solid #f0f1f5; }
+.cd-setrow:first-of-type { border-top:0; padding-top:2px; }
+.cd-qlbl { font-size:13px; font-weight:700; color:#3a4149; }
+.cd-qhint { font-size:11.5px; color:#8a8aa0; margin-top:2px; }
+.cd-switch-wrap { display:flex; align-items:center; gap:10px; }
+.cd-switch { position:relative; width:42px; height:24px; border-radius:24px; border:none; background:#d7d9e0; cursor:pointer; padding:0; transition:background .15s; flex:0 0 auto; }
+.cd-switch.on { background:#7c5cff; }
+.cd-switch-knob { position:absolute; top:3px; left:3px; width:18px; height:18px; border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.25); transition:left .15s; }
+.cd-switch.on .cd-switch-knob { left:21px; }
+.cd-switch-text { font-size:13px; font-weight:600; color:#64748b; min-width:22px; }
+.cd-currency { width:130px; flex:0 0 auto; }
 .cd-link-url { font-family:monospace; font-size:13px; color:#7c5cff; word-break:break-all; margin-bottom:12px; }
 .cd-card label { font-size:12px; font-weight:600; color:#64748b; margin-bottom:4px; }
 
