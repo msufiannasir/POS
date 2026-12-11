@@ -38,7 +38,6 @@
           <div class="cd-metric m-blue"><div class="v">#{{ company.id }}</div><div class="l">Site ID</div></div>
           <div class="cd-metric m-indigo"><div class="v">{{ company.users_count }}</div><div class="l">Users</div></div>
           <div class="cd-metric m-green"><div class="v">{{ company.products_count }}</div><div class="l">Products</div></div>
-          <div class="cd-metric m-amber"><div class="v">{{ company.sales_count }}</div><div class="l">Sales</div></div>
         </div>
 
         <div class="cd-grid3">
@@ -585,7 +584,7 @@ export default {
 .cd-tab.on { color:#7c5cff; border-bottom-color:#7c5cff; }
 .cd-tab:hover { color:#2b2b3a; }
 
-.cd-metrics { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:18px; }
+.cd-metrics { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin-bottom:18px; }
 .cd-metric { background:#fff; border:1px solid #ededf3; border-radius:14px; padding:16px 18px; border-left:4px solid #ccc; }
 .cd-metric .v { font-size:24px; font-weight:800; line-height:1.1; }
 .cd-metric .l { font-size:12px; color:#8a8aa0; margin-top:3px; }
