@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Customer Management — Redesign Mockup</title>
+<style>
+  :root{
+    --purple:#663cf5; --purple-dark:#5331d6; --purple-soft:#f3f1fb;
+    --ink:#2b2b3a; --muted:#8a8aa0; --line:#ededf3; --bg:#f6f7fb;
+    --green:#2bb673; --green-bg:#e9f8f1; --red:#e8505b; --red-bg:#fdeced;
+    --amber:#f0a500; --amber-bg:#fdf3e0;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);font-family:'Segoe UI',system-ui,-apple-system,sans-serif;color:var(--ink);}
+  .page{max-width:1120px;margin:28px auto;padding:0 20px;}
+  .crumb{font-size:12px;color:var(--muted);margin-bottom:6px;}
+  h1{font-size:22px;font-weight:700;margin:0 0 18px;}
+
+  .card{background:#fff;border-radius:16px;box-shadow:0 2px 16px rgba(40,30,90,.05);padding:18px 20px 8px;}
+
+  /* toolbar */
+  .toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px;}
+  .tb-left{display:flex;align-items:center;gap:10px;flex:1;min-width:260px;}
+  .search{position:relative;flex:1;max-width:340px;}
+  .search input{width:100%;padding:10px 14px 10px 36px;border:1px solid var(--line);border-radius:30px;font-size:14px;outline:none;}
+  .search input:focus{border-color:var(--purple);}
+  .search .ico{position:absolute;left:13px;top:50%;transform:translateY(-50%);color:var(--muted);}
+  .btn{border:1px solid var(--line);background:#fff;border-radius:30px;padding:9px 16px;font-size:13px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:7px;color:var(--ink);transition:.15s;}
+  .btn:hover{border-color:var(--purple);color:var(--purple);}
+  .btn.primary{background:var(--purple);border-color:var(--purple);color:#fff;}
+  .btn.primary:hover{background:var(--purple-dark);color:#fff;}
+  .btn.ghost{border-color:#e3def8;color:var(--purple);}
+  .tb-right{display:flex;align-items:center;gap:8px;}
+  .count-pill{font-size:12px;color:var(--muted);margin-left:4px;}
+
+  /* table */
+  table{width:100%;border-collapse:collapse;}
+  thead th{text-align:left;font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);font-weight:700;padding:10px 14px;border-bottom:1px solid var(--line);}
+  thead th.r{text-align:right;}
+  tbody td{padding:16px 14px;border-bottom:1px solid var(--line);vertical-align:middle;font-size:14px;}
+  tr.row:hover{background:#faf9ff;}
+  .caret{display:inline-block;width:18px;color:var(--muted);transition:.15s;cursor:pointer;user-select:none;}
+  .row.open .caret{transform:rotate(90deg);color:var(--purple);}
+  .cname{font-weight:600;color:var(--purple);cursor:pointer;}
+  .cname:hover{text-decoration:underline;}
+
+  .plan{display:inline-block;padding:3px 11px;border-radius:20px;font-size:12px;font-weight:600;background:var(--purple-soft);color:var(--purple);text-transform:capitalize;}
+
+  .usage-main{font-weight:600;}
+  .usage-sub{font-size:12px;color:var(--muted);margin-top:3px;}
+  .bar{height:5px;border-radius:5px;background:#eee;overflow:hidden;margin-top:6px;max-width:150px;}
+  .bar > i{display:block;height:100%;border-radius:5px;background:var(--green);}
+  .bar.warn > i{background:var(--amber);}
+  .bar.danger > i{background:var(--red);}
+
+  .badge{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:20px;font-size:12px;font-weight:600;}
+  .badge .dot{width:7px;height:7px;border-radius:50%;background:currentColor;}
+  .b-active{background:var(--green-bg);color:var(--green);}
+  .b-susp{background:var(--red-bg);color:var(--red);}
+
+  /* kebab menu */
+  .kebab-wrap{position:relative;text-align:right;}
+  .kebab{border:none;background:none;font-size:22px;line-height:1;color:var(--muted);cursor:pointer;padding:2px 10px;border-radius:8px;}
+  .kebab:hover{background:var(--purple-soft);color:var(--purple);}
+  .menu{position:absolute;right:0;top:34px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 28px rgba(40,30,90,.16);min-width:210px;padding:6px;z-index:20;display:none;}
+  .menu.show{display:block;}
+  .menu a{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:8px;font-size:13px;color:var(--ink);text-decoration:none;cursor:pointer;}
+  .menu a:hover{background:var(--purple-soft);color:var(--purple);}
+  .menu a.danger{color:var(--red);}
+  .menu a.danger:hover{background:var(--red-bg);}
+  .menu .sep{height:1px;background:var(--line);margin:5px 4px;}
+  .menu a .mi{width:16px;text-align:center;opacity:.7;}
+
+  /* expanded detail panel */
+  tr.detail td{padding:0;border-bottom:1px solid var(--line);background:#faf9ff;}
+  tr.detail.hidden{display:none;}
+  .panel{padding:18px 48px 20px;animation:slide .18s ease;}
+  @keyframes slide{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
+  .stat-row{display:flex;gap:28px;flex-wrap:wrap;margin-bottom:16px;}
+  .stat{min-width:90px;}
+  .stat .v{font-size:20px;font-weight:700;}
+  .stat .l{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin-top:2px;}
+  .stat .v.blue{color:#3b6ef0}.stat .v.indigo{color:#6b4df0}.stat .v.green{color:var(--green)}.stat .v.amber{color:var(--amber)}
+  .mini-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:16px;}
+  .mini{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;}
+  .mini .t{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin-bottom:6px;}
+  .mini .big{font-size:14px;font-weight:600;}
+  .actions{display:flex;gap:8px;flex-wrap:wrap;}
+  .link{font-size:12px;color:var(--purple);cursor:pointer;text-decoration:none;}
+  .link:hover{text-decoration:underline;}
+
+  /* footer */
+  .foot{display:flex;justify-content:space-between;align-items:center;padding:14px 4px 10px;}
+  .foot-count{font-size:13px;color:var(--muted);}
+  .pager{display:flex;gap:4px;}
+  .pg{border:1px solid var(--line);background:#fff;width:32px;height:32px;border-radius:8px;cursor:pointer;font-size:13px;}
+  .pg.active{background:var(--purple);color:#fff;border-color:var(--purple);}
+
+  .note{max-width:1120px;margin:16px auto 40px;padding:14px 18px;background:#fff;border:1px dashed #d8d2f3;border-radius:12px;font-size:13px;color:var(--muted);}
+  .note b{color:var(--ink);}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="crumb">Super Admin › Sites</div>
+  <h1>Customer Management</h1>
+
+  <div class="card">
+    <!-- toolbar -->
+    <div class="toolbar">
+      <div class="tb-left">
+        <div class="search">
+          <span class="ico">&#128269;</span>
+          <input type="text" placeholder="Search companies…">
+        </div>
+        <button class="btn">&#9776; Filter &#9662;</button>
+        <span class="count-pill">6 sites · 6 active</span>
+      </div>
+      <div class="tb-right">
+        <button class="btn">&#128274; My Password</button>
+        <button class="btn ghost">&#9201; Impersonation Log</button>
+        <button class="btn primary">&#43; Add Site</button>
+      </div>
+    </div>
+
+    <!-- table -->
+    <table>
+      <thead>
+        <tr>
+          <th style="width:34px"></th>
+          <th>Company</th>
+          <th style="width:120px">Plan</th>
+          <th style="width:220px">Usage</th>
+          <th style="width:140px">Status</th>
+          <th class="r" style="width:60px"></th>
+        </tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+
+    <!-- footer -->
+    <div class="foot">
+      <span class="foot-count">Showing 1–6 of 6 companies</span>
+      <div class="pager">
+        <button class="pg">&lsaquo;</button>
+        <button class="pg active">1</button>
+        <button class="pg">&rsaquo;</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="note">
+  <b>This is a mockup only</b> — no live data changes. Click a row (or the ▸ arrow) to expand full details, and the ⋯ button to see the actions menu.
+  Once you approve this look, I'll apply it to the real screen (<code>companies.vue</code>) with your actual data and all existing functions wired up.
+</div>
+
+<script>
+  const companies = [
+    {id:1,  name:"Super admin pannel", domain:"superadmin.techsolsint.com", plan:"Basic", users:2, products:1918, sales:382, usedH:"31 MB", limitH:"5 GB", pct:0.6, backup:"failed", backupDate:"2026-12-11", sub:"none"},
+    {id:16, name:"pharmaceuticals",   domain:"pharmaceuticals",            plan:"Basic", users:1, products:9738, sales:2,   usedH:"4 MB",  limitH:"5 GB", pct:0.1, backup:"failed", backupDate:"2026-12-11", sub:"none"},
+    {id:17, name:"General Store",      domain:"generalstore",              plan:"Basic", users:1, products:624,  sales:0,   usedH:"1 MB",  limitH:"5 GB", pct:0,   backup:"none",   backupDate:"",           sub:"none"},
+    {id:19, name:"elite",             domain:"elite",                     plan:"Basic", users:3, products:5736, sales:563, usedH:"86 MB", limitH:"5 GB", pct:1.7, backup:"none",   backupDate:"",           sub:"none"},
+    {id:20, name:"Book Store",        domain:"book-store-ceul",           plan:"Basic", users:1, products:771,  sales:0,   usedH:"1 MB",  limitH:"5 GB", pct:0,   backup:"none",   backupDate:"",           sub:"none"},
+    {id:21, name:"Clothing Store",    domain:"clothing-store-nroq",       plan:"Basic", users:1, products:35,   sales:0,   usedH:"1 MB",  limitH:"5 GB", pct:0,   backup:"none",   backupDate:"",           sub:"none"},
+  ];
+
+  const backupBadge = (b) => {
+    if(b==="failed") return '<span class="badge b-susp"><span class="dot"></span>Backup failed</span>';
+    if(b==="ok")     return '<span class="badge b-active"><span class="dot"></span>Backed up</span>';
+    return '<span style="color:#8a8aa0;font-size:13px">No backup yet</span>';
+  };
+  const barClass = (p) => p>=95?"bar danger":(p>80?"bar warn":"bar");
+
+  const tbody = document.getElementById('tbody');
+  companies.forEach((c,i)=>{
+    const tr = document.createElement('tr');
+    tr.className='row';
+    tr.innerHTML = `
+      <td><span class="caret" onclick="toggle(${i})">&#9654;</span></td>
+      <td><span class="cname" onclick="toggle(${i})">${c.name}</span></td>
+      <td><span class="plan">${c.plan}</span></td>
+      <td>
+        <div class="usage-main">${c.products.toLocaleString()} items</div>
+        <div class="usage-sub">${c.usedH} of ${c.limitH} · ${c.pct}%</div>
+        <div class="${barClass(c.pct)}"><i style="width:${Math.max(2,c.pct)}%"></i></div>
+      </td>
+      <td><span class="badge b-active"><span class="dot"></span>Active</span></td>
+      <td class="kebab-wrap">
+        <button class="kebab" onclick="menu(event,${i})">&#8230;</button>
+        <div class="menu" id="menu${i}">
+          <a>&#128241;<span class="mi"></span> Install desktop POS</a>
+          <a>&#128242; Connect a phone</a>
+          <a>&#128100; Impersonate</a>
+          <a>&#128273; Users &amp; passwords</a>
+          <div class="sep"></div>
+          <a>&#128274; Suspend</a>
+          <a>&#128465; Delete (recoverable)</a>
+          <a class="danger">&#9888; Delete permanently</a>
+        </div>
+      </td>`;
+    tbody.appendChild(tr);
+
+    const d = document.createElement('tr');
+    d.className='detail hidden';
+    d.id='detail'+i;
+    d.innerHTML = `<td colspan="6"><div class="panel">
+      <div class="stat-row">
+        <div class="stat"><div class="v blue">#${c.id}</div><div class="l">Site ID</div></div>
+        <div class="stat"><div class="v indigo">${c.users}</div><div class="l">Users</div></div>
+        <div class="stat"><div class="v green">${c.products.toLocaleString()}</div><div class="l">Products</div></div>
+        <div class="stat"><div class="v amber">${c.sales}</div><div class="l">Sales</div></div>
+      </div>
+      <div class="mini-grid">
+        <div class="mini"><div class="t">Storage</div>
+          <div class="big">${c.usedH} / ${c.limitH} (${c.pct}%)</div>
+          <div class="${barClass(c.pct)}" style="max-width:none"><i style="width:${Math.max(2,c.pct)}%"></i></div>
+          <a class="link" style="margin-top:8px;display:inline-block">&#43; Increase storage</a>
+        </div>
+        <div class="mini"><div class="t">Backup</div>
+          <div class="big" style="margin-bottom:8px">${backupBadge(c.backup)} ${c.backupDate?('<span style="color:#8a8aa0;font-size:12px">'+c.backupDate+'</span>'):''}</div>
+          <a class="link">&#8635; Backup now</a>
+        </div>
+        <div class="mini"><div class="t">Subscription</div>
+          <div class="big" style="margin-bottom:8px"><span style="color:#8a8aa0">None</span></div>
+          <a class="link">&#8635; Renew / change plan</a>
+        </div>
+        <div class="mini"><div class="t">Customer link</div>
+          <div class="big" style="font-size:12px;font-family:monospace;color:var(--purple)">${c.domain}</div>
+          <a class="link" style="margin-top:8px;display:inline-block">&#128203; Copy link</a>
+        </div>
+      </div>
+      <div class="actions">
+        <button class="btn primary">Manage site</button>
+        <button class="btn">Backup now</button>
+        <button class="btn">Renew</button>
+        <button class="btn">Impersonate</button>
+      </div>
+    </div></td>`;
+    tbody.appendChild(d);
+  });
+
+  function toggle(i){
+    const row=tbody.querySelectorAll('tr.row')[i];
+    const det=document.getElementById('detail'+i);
+    const open=det.classList.contains('hidden');
+    det.classList.toggle('hidden');
+    row.classList.toggle('open', open);
+  }
+  function menu(e,i){
+    e.stopPropagation();
+    const m=document.getElementById('menu'+i);
+    document.querySelectorAll('.menu').forEach(x=>{if(x!==m)x.classList.remove('show')});
+    m.classList.toggle('show');
+  }
+  document.addEventListener('click',()=>document.querySelectorAll('.menu').forEach(x=>x.classList.remove('show')));
+</script>
+</body>
+</html>

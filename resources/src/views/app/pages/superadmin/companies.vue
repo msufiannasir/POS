@@ -5,14 +5,31 @@
     <div v-if="isLoading" class="loading_page spinner spinner-primary mr-3"></div>
 
     <b-card class="wrapper" v-if="!isLoading">
-      <vue-good-table
-        mode="remote"
-        :columns="columns"
-        :totalRows="totalRows"
-        :rows="companies"
-        styleClass="table-hover tableOne vgt-table"
-      >
-        <div slot="table-actions" class="mt-2 mb-3">
+      <!-- Toolbar: search + filter (left) · My Password / Impersonation Log / Add Site (right) -->
+      <div class="ss-toolbar">
+        <div class="ss-toolbar-left">
+          <div class="ss-search">
+            <i class="i-Magnifi-Glass1 ss-search-ico"></i>
+            <input v-model="search" type="text" class="ss-search-input" placeholder="Search companies…" />
+          </div>
+          <b-dropdown no-caret toggle-class="ss-filter-btn" menu-class="ss-filter-menu" variant="light">
+            <template #button-content>
+              <i class="i-Filter-2"></i> Filter <i class="i-Arrow-Down text-12"></i>
+            </template>
+            <b-dropdown-header>Plan</b-dropdown-header>
+            <b-dropdown-item @click="planFilter=''" :active="planFilter===''">All plans</b-dropdown-item>
+            <b-dropdown-item @click="planFilter='basic'" :active="planFilter==='basic'">Basic</b-dropdown-item>
+            <b-dropdown-item @click="planFilter='max'" :active="planFilter==='max'">Max</b-dropdown-item>
+            <b-dropdown-item @click="planFilter='pro'" :active="planFilter==='pro'">Pro</b-dropdown-item>
+            <b-dropdown-divider/>
+            <b-dropdown-header>Status</b-dropdown-header>
+            <b-dropdown-item @click="statusFilter=''" :active="statusFilter===''">All status</b-dropdown-item>
+            <b-dropdown-item @click="statusFilter='active'" :active="statusFilter==='active'">Active</b-dropdown-item>
+            <b-dropdown-item @click="statusFilter='suspended'" :active="statusFilter==='suspended'">Suspended</b-dropdown-item>
+          </b-dropdown>
+          <span class="ss-count-pill">{{ filteredCompanies.length }} sites · {{ activeCount }} active</span>
+        </div>
+        <div class="ss-toolbar-right">
           <b-button @click="openOwnPassword()" variant="btn btn-outline-secondary btn-icon m-1" class="btn-rounded" title="Change your own super-admin password">
             <i class="i-Lock-2"></i> My Password
           </b-button>
@@ -23,110 +40,212 @@
             <i class="i-Add"></i> Add Site
           </b-button>
         </div>
+      </div>
 
-        <template slot="table-row" slot-scope="props">
-          <span v-if="props.column.field == 'name'">
-            <a href="#" @click.prevent="openDetail(props.row)"
-               class="text-primary" style="cursor:pointer;font-weight:600;"
-               title="View / edit site">
-              {{ props.row.name }}
-            </a>
-          </span>
-          <span v-else-if="props.column.field == 'plan'">
-            <span class="ss-badge" :class="'ss-plan--' + (props.row.plan || 'basic')">{{ props.row.plan || 'basic' }}</span>
-            <div v-if="props.row.plan_price_monthly > 0" class="ss-sub">{{ props.row.plan_currency }} {{ props.row.plan_price_monthly }}/mo</div>
-          </span>
-          <span v-else-if="props.column.field == 'storage'" class="ss-cell">
-            <template v-if="props.row.storage">
-              <div class="ss-store-top">
-                <span>{{ props.row.storage.used_human }} <span class="ss-dim">/ {{ props.row.storage.limit_human }}</span></span>
-                <span class="ss-pct">{{ props.row.storage.percent }}%</span>
-              </div>
-              <div class="ss-bar">
-                <div class="ss-bar-fill"
-                  :class="props.row.storage.over_limit ? 'is-danger' : (props.row.storage.percent > 80 ? 'is-warn' : 'is-ok')"
-                  :style="{ width: Math.min(100, props.row.storage.percent) + '%' }"></div>
-              </div>
-              <a href="#" class="ss-link" @click.prevent="increaseStorage(props.row)" title="Increase this shop's storage limit"><i class="i-Add"></i> Increase</a>
+      <!-- Clean table: Company · Plan · Usage · Status · ⋯  (click a row to expand full details) -->
+      <div class="ss-table-wrap">
+        <table class="ss-tbl">
+          <thead>
+            <tr>
+              <th class="ss-th-caret"></th>
+              <th>Company</th>
+              <th class="ss-th-plan">Plan</th>
+              <th class="ss-th-usage">Usage</th>
+              <th class="ss-th-status">Status</th>
+              <th class="ss-th-act"></th>
+            </tr>
+          </thead>
+          <tbody>
+            <template v-for="row in pagedCompanies">
+              <!-- summary row -->
+              <tr :key="row.id" class="ss-tr" :class="{ open: expandedId === row.id }">
+                <td class="ss-td-caret" @click="toggleExpand(row.id)">
+                  <span class="ss-caret">&#9654;</span>
+                </td>
+                <td>
+                  <a href="#" @click.prevent="toggleExpand(row.id)" class="ss-cname" title="Click to view details">{{ row.name }}</a>
+                </td>
+                <td>
+                  <span class="ss-badge" :class="'ss-plan--' + (row.plan || 'basic')">{{ row.plan || 'basic' }}</span>
+                </td>
+                <td>
+                  <div class="ss-usage-main">{{ row.products_count }} items</div>
+                  <template v-if="row.storage">
+                    <div class="ss-usage-sub">{{ row.storage.used_human }} of {{ row.storage.limit_human }} · {{ row.storage.percent }}%</div>
+                    <div class="ss-bar ss-bar--inline">
+                      <div class="ss-bar-fill"
+                        :class="row.storage.over_limit ? 'is-danger' : (row.storage.percent > 80 ? 'is-warn' : 'is-ok')"
+                        :style="{ width: Math.min(100, Math.max(2, row.storage.percent)) + '%' }"></div>
+                    </div>
+                  </template>
+                </td>
+                <td>
+                  <span class="ss-badge" :class="row.is_active ? 'ss-sub--active' : 'ss-sub--expired'">
+                    <span class="ss-dot"></span>{{ row.is_active ? 'Active' : 'Suspended' }}
+                  </span>
+                </td>
+                <td class="ss-td-act">
+                  <b-dropdown right no-caret boundary="window" variant="link"
+                              toggle-class="ss-dots-btn" menu-class="ss-actions-menu">
+                    <template #button-content><span class="ss-dots">&#8230;</span></template>
+                    <b-dropdown-item @click="openDesktopInstall(row)">
+                      <i :class="desktopBusy[row.id] ? 'i-Loading' : 'i-Download'"></i> Install desktop POS
+                    </b-dropdown-item>
+                    <b-dropdown-item v-if="isInstallable(row)" @click="openPhone(row)">
+                      <i class="i-QR-Code"></i> Connect a phone
+                    </b-dropdown-item>
+                    <b-dropdown-item @click="impersonate(row)">
+                      <i class="i-Administrator"></i> Impersonate
+                    </b-dropdown-item>
+                    <b-dropdown-item @click="openUserPasswords(row)">
+                      <i class="i-Key"></i> Users &amp; passwords
+                    </b-dropdown-item>
+                    <b-dropdown-divider/>
+                    <b-dropdown-item v-if="row.is_active" @click="suspend(row)">
+                      <i class="i-Lock-2"></i> Suspend
+                    </b-dropdown-item>
+                    <b-dropdown-item v-else @click="activate(row)">
+                      <i class="i-Unlock"></i> Activate
+                    </b-dropdown-item>
+                    <b-dropdown-item @click="remove(row)">
+                      <i class="i-Close-Window"></i> Delete (recoverable)
+                    </b-dropdown-item>
+                    <b-dropdown-item v-if="row.id !== 1" variant="danger" @click="openPurge(row)">
+                      <i class="i-Trash-withMen"></i> Delete permanently
+                    </b-dropdown-item>
+                  </b-dropdown>
+                </td>
+              </tr>
+
+              <!-- expanded detail panel -->
+              <tr v-if="expandedId === row.id" :key="row.id + '-detail'" class="ss-detail-row">
+                <td colspan="6">
+                  <div class="ss-panel">
+                    <!-- key metrics -->
+                    <div class="ss-pstats">
+                      <div class="ss-pstat"><div class="v ss-c-blue">#{{ row.id }}</div><div class="l">Site ID</div></div>
+                      <div class="ss-pstat"><div class="v ss-c-indigo">{{ row.users_count }}</div><div class="l">Users</div></div>
+                      <div class="ss-pstat"><div class="v ss-c-green">{{ row.products_count }}</div><div class="l">Products</div></div>
+                      <div class="ss-pstat"><div class="v ss-c-amber">{{ row.sales_count }}</div><div class="l">Sales</div></div>
+                    </div>
+
+                    <!-- info cards -->
+                    <div class="ss-pgrid">
+                      <div class="ss-pcard">
+                        <div class="ss-pcard-t">Storage</div>
+                        <template v-if="row.storage">
+                          <div class="ss-pcard-big">{{ row.storage.used_human }} / {{ row.storage.limit_human }} ({{ row.storage.percent }}%)</div>
+                          <div class="ss-bar">
+                            <div class="ss-bar-fill"
+                              :class="row.storage.over_limit ? 'is-danger' : (row.storage.percent > 80 ? 'is-warn' : 'is-ok')"
+                              :style="{ width: Math.min(100, Math.max(2, row.storage.percent)) + '%' }"></div>
+                          </div>
+                        </template>
+                        <span v-else class="ss-dim ss-pcard-big">—</span>
+                        <a href="#" class="ss-plink" @click.prevent="increaseStorage(row)"><i class="i-Add"></i> Increase storage</a>
+                      </div>
+
+                      <div class="ss-pcard">
+                        <div class="ss-pcard-t">Backup</div>
+                        <div class="ss-pcard-big">
+                          <span class="ss-badge" :class="'ss-backup--' + row.backup_health">
+                            <span class="ss-dot"></span>{{ backupLabel(row.backup_health) }}
+                          </span>
+                          <span v-if="row.backup_last_at" class="ss-pcard-note">{{ fmtDate(row.backup_last_at) }}</span>
+                        </div>
+                        <a href="#" class="ss-plink" @click.prevent="openBackup(row)"><i class="i-Data-Backup"></i> Backup now</a>
+                      </div>
+
+                      <div class="ss-pcard">
+                        <div class="ss-pcard-t">Subscription</div>
+                        <div class="ss-pcard-big">
+                          <template v-if="row.subscription">
+                            <span class="ss-badge" :class="'ss-sub--' + row.subscription.state">{{ row.subscription.state }}</span>
+                            <span v-if="row.subscription.ends_at" class="ss-pcard-note">{{ subDaysLabel(row.subscription) }}</span>
+                          </template>
+                          <span v-else class="ss-dim">None</span>
+                        </div>
+                        <a href="#" class="ss-plink" @click.prevent="renewSubscription(row)"><i class="i-Repeat-2"></i> Renew / change plan</a>
+                      </div>
+
+                      <div class="ss-pcard">
+                        <div class="ss-pcard-t">Customer link</div>
+                        <template v-if="row.primary_domain">
+                          <a :href="'https://' + row.primary_domain" target="_blank" rel="noopener"
+                             class="ss-pcard-link" title="Open the customer's site">{{ row.primary_domain }}</a>
+                          <a href="#" class="ss-plink" @click.prevent="copyLink(row.primary_domain)"><i class="i-Copy"></i> Copy link</a>
+                        </template>
+                        <span v-else class="ss-dim ss-pcard-big">No link yet</span>
+                      </div>
+                    </div>
+
+                    <!-- per-site switches (preserved from the old Offline / Currency columns) -->
+                    <div class="ss-psettings">
+                      <div class="ss-pset">
+                        <span class="ss-pset-lbl">Offline selling</span>
+                        <b-form-checkbox switch :checked="row.offline_enabled != 0"
+                          @change="toggleOffline(row, $event)"
+                          title="Allow this site's users to sell/buy while offline"/>
+                      </div>
+                      <div class="ss-pset">
+                        <span class="ss-pset-lbl">Currency</span>
+                        <b-form-select size="sm" style="width:120px"
+                          :value="currencyKey(row.currency_symbol)"
+                          :options="currencyOptions"
+                          @change="setCurrency(row, $event)"
+                          title="Set this site's selling currency ($ or PKR)"/>
+                      </div>
+                    </div>
+
+                    <!-- quick actions -->
+                    <div class="ss-pactions">
+                      <b-button size="sm" variant="primary" @click="openDetail(row)"><i class="i-Settings mr-1"></i> Manage site</b-button>
+                      <b-button size="sm" variant="outline-primary" @click="openBackup(row)">Backup now</b-button>
+                      <b-button size="sm" variant="outline-primary" @click="renewSubscription(row)">Renew</b-button>
+                      <b-button size="sm" variant="outline-primary" @click="impersonate(row)">Impersonate</b-button>
+                    </div>
+                  </div>
+                </td>
+              </tr>
             </template>
-            <span v-else class="ss-dim">—</span>
-          </span>
-          <span v-else-if="props.column.field == 'backup_health'" class="ss-cell">
-            <span class="ss-badge" :class="'ss-backup--' + props.row.backup_health">
-              <span class="ss-dot"></span>{{ backupLabel(props.row.backup_health) }}
-            </span>
-            <div v-if="props.row.backup_last_at" class="ss-sub">{{ fmtDate(props.row.backup_last_at) }}</div>
-            <a href="#" class="ss-link" @click.prevent="backupNow(props.row)" title="Run a backup for this shop now"><i class="i-Data-Backup"></i> Backup now</a>
-          </span>
-          <span v-else-if="props.column.field == 'subscription'" class="ss-cell">
-            <template v-if="props.row.subscription">
-              <span class="ss-badge" :class="'ss-sub--' + props.row.subscription.state">{{ props.row.subscription.state }}</span>
-              <div v-if="props.row.subscription.ends_at" class="ss-sub">{{ subDaysLabel(props.row.subscription) }}</div>
-              <a href="#" class="ss-link" @click.prevent="renewSubscription(props.row)" title="Renew / extend / change plan"><i class="i-Repeat-2"></i> Renew</a>
-            </template>
-            <span v-else class="ss-dim">—</span>
-          </span>
-          <span v-else-if="props.column.field == 'is_active'">
-            <b-badge :variant="props.row.is_active ? 'success' : 'danger'">
-              {{ props.row.is_active ? 'Active' : 'Suspended' }}
-            </b-badge>
-          </span>
-          <span v-else-if="props.column.field == 'offline_enabled'">
-            <b-form-checkbox switch :checked="props.row.offline_enabled != 0"
-              @change="toggleOffline(props.row, $event)"
-              title="Allow this site's users to sell/buy while offline"/>
-          </span>
-          <span v-else-if="props.column.field == 'currency_symbol'">
-            <b-form-select size="sm" style="width:100px"
-              :value="currencyKey(props.row.currency_symbol)"
-              :options="currencyOptions"
-              @change="setCurrency(props.row, $event)"
-              title="Set this site's selling currency ($ or PKR)"/>
-          </span>
-          <span v-else-if="props.column.field == 'primary_domain'">
-            <template v-if="props.row.primary_domain">
-              <a :href="'https://' + props.row.primary_domain" target="_blank" rel="noopener"
-                 class="text-monospace text-primary" style="font-size:12px"
-                 title="Open the customer's site">{{ props.row.primary_domain }}</a>
-              <i class="i-Copy text-16 text-primary cursor-pointer ml-2" v-b-tooltip.hover
-                 title="Copy customer link" @click="copyLink(props.row.primary_domain)"></i>
-            </template>
-            <span v-else class="text-muted" style="font-size:11px">—</span>
-          </span>
-          <span v-else-if="props.column.field == 'actions'">
-            <a title="Install this site's desktop POS — one-time Engine + this site's data pack. Runs offline, syncs when online."
-               v-b-tooltip.hover @click="openDesktopInstall(props.row)">
-              <i :class="desktopBusy[props.row.id] ? 'i-Loading' : 'i-Download'"
-                 class="text-25 text-info cursor-pointer"></i>
-            </a>
-            <a v-if="isInstallable(props.row)" title="Connect a phone — install the scanner app on a phone via a QR/link."
-               v-b-tooltip.hover @click="openPhone(props.row)">
-              <i class="i-QR-Code text-25 text-primary cursor-pointer"></i>
-            </a>
-            <a v-if="props.row.is_active" title="Suspend" v-b-tooltip.hover @click="suspend(props.row)">
-              <i class="i-Lock-2 text-25 text-warning cursor-pointer"></i>
-            </a>
-            <a v-else title="Activate" v-b-tooltip.hover @click="activate(props.row)">
-              <i class="i-Unlock text-25 text-success cursor-pointer"></i>
-            </a>
-            <a title="Impersonate" v-b-tooltip.hover @click="impersonate(props.row)">
-              <i class="i-Administrator text-25 text-primary cursor-pointer"></i>
-            </a>
-            <a title="Users & passwords — reset any user's password" v-b-tooltip.hover @click="openUserPasswords(props.row)">
-              <i class="i-Key text-25 text-secondary cursor-pointer"></i>
-            </a>
-            <a title="Delete (recoverable — data kept, just hidden)" v-b-tooltip.hover @click="remove(props.row)">
-              <i class="i-Close-Window text-25 text-danger cursor-pointer"></i>
-            </a>
-            <a v-if="props.row.id !== 1" title="Delete PERMANENTLY — erases all this site's data forever"
-               v-b-tooltip.hover @click="openPurge(props.row)">
-              <i class="i-Trash-withMen text-25 text-danger cursor-pointer"></i>
-            </a>
-          </span>
-          <span v-else>{{ props.formattedRow[props.column.field] }}</span>
-        </template>
-      </vue-good-table>
+
+            <tr v-if="!pagedCompanies.length">
+              <td colspan="6" class="ss-empty">No companies found.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="ss-foot">
+        <span class="ss-foot-count">
+          Showing {{ showingFrom }}–{{ showingTo }} of {{ filteredCompanies.length }} companies
+        </span>
+        <div class="ss-pager" v-if="pageCount > 1">
+          <button class="ss-pg" :disabled="currentPage <= 1" @click="currentPage--" title="Previous">&lsaquo;</button>
+          <button v-for="p in pageCount" :key="p" class="ss-pg" :class="{ 'is-active': p === currentPage }" @click="currentPage = p">{{ p }}</button>
+          <button class="ss-pg" :disabled="currentPage >= pageCount" @click="currentPage++" title="Next">&rsaquo;</button>
+        </div>
+      </div>
     </b-card>
+
+    <!-- Backup choice: save on hosting (server) OR download to this computer -->
+    <b-modal hide-footer size="sm" id="backupChoice"
+             :title="backupRow ? ('Backup — ' + backupRow.name) : 'Backup'">
+      <p class="small text-muted mb-3">
+        Back up this shop's database records as a <strong>.sql</strong> file. Choose where to keep it:
+      </p>
+      <b-button block variant="outline-primary" class="mb-2 text-left" :disabled="backupBusy" @click="doBackup('hosting')">
+        <i class="i-Data-Backup mr-1"></i> Save on hosting
+        <small class="d-block text-muted">Kept on the server — you can re-download it later.</small>
+      </b-button>
+      <b-button block variant="primary" class="text-left" :disabled="backupBusy" @click="doBackup('local')">
+        <i class="i-Download mr-1"></i> Download to this computer
+        <small class="d-block">Saves the file straight to your PC now (nothing stored on the server).</small>
+      </b-button>
+      <div v-if="backupBusy" class="text-center text-muted small mt-3">
+        <i class="i-Loading"></i> Preparing backup…
+      </div>
+    </b-modal>
 
     <!-- Install / Download the POS app (super-admin only — this whole page is super-admin) -->
     <b-modal hide-footer size="md" id="installModal"
@@ -524,26 +643,44 @@
     </b-modal>
 
     <!-- Company detail / edit (click the company name) -->
-    <b-modal hide-footer id="companyDetail" size="lg"
-             :title="detail.name ? ('Site — ' + detail.name) : 'Site detail'">
-      <!-- read-only stats -->
-      <b-row class="mb-3 text-center">
-        <b-col><div class="text-muted small">Id</div><h5>{{ detail.id }}</h5></b-col>
-        <b-col><div class="text-muted small">Users</div><h5>{{ detail.users_count }}</h5></b-col>
-        <b-col><div class="text-muted small">Products</div><h5>{{ detail.products_count }}</h5></b-col>
-        <b-col><div class="text-muted small">Sales</div><h5>{{ detail.sales_count }}</h5></b-col>
-        <b-col><div class="text-muted small">Status</div>
-          <b-badge :variant="detail.is_active ? 'success' : 'danger'">{{ detail.is_active ? 'Active' : 'Suspended' }}</b-badge>
-        </b-col>
-      </b-row>
-      <hr>
-      <!-- current domain (read-only) -->
-      <b-alert show variant="light" class="d-flex justify-content-between align-items-center py-2 mb-3 border">
-        <span><i class="i-Globe text-primary mr-1"></i> <strong>Domain:</strong>
-          <span class="text-monospace">{{ detail.slug || 'site' }}</span>
-        </span>
-        <small class="text-muted">edit the domain below</small>
-      </b-alert>
+    <b-modal hide-footer hide-header id="companyDetail" size="lg"
+             modal-class="ss-detail-modal" body-class="ss-detail-body">
+      <!-- Professional profile header -->
+      <div class="ss-dh">
+        <button type="button" class="ss-dh-close" @click="$bvModal.hide('companyDetail')" title="Close">&times;</button>
+        <div class="ss-dh-avatar">{{ (detail.name || '?').charAt(0).toUpperCase() }}</div>
+        <div class="ss-dh-id">
+          <div class="ss-dh-name">{{ detail.name || 'Site detail' }}</div>
+          <a v-if="detail.primary_domain" :href="'https://' + detail.primary_domain" target="_blank" rel="noopener" class="ss-dh-sub">
+            <i class="i-Globe"></i> <span>{{ detail.primary_domain }}</span>
+          </a>
+          <div v-else class="ss-dh-sub"><i class="i-Globe"></i> <span>{{ detail.slug || 'site' }}</span></div>
+        </div>
+        <div class="ss-dh-badges">
+          <span class="ss-badge" :class="'ss-plan--' + (detail.plan || 'basic')">{{ detail.plan || 'basic' }}</span>
+          <span class="ss-badge" :class="detail.is_active ? 'ss-sub--active' : 'ss-sub--expired'">
+            <span class="ss-dot"></span>{{ detail.is_active ? 'Active' : 'Suspended' }}
+          </span>
+        </div>
+      </div>
+
+      <!-- Key metrics -->
+      <div class="ss-metrics">
+        <div class="ss-metric ss-m-blue">
+          <div class="ss-metric-val">#{{ detail.id }}</div><div class="ss-metric-lbl">Site ID</div>
+        </div>
+        <div class="ss-metric ss-m-indigo">
+          <div class="ss-metric-val">{{ detail.users_count }}</div><div class="ss-metric-lbl">Users</div>
+        </div>
+        <div class="ss-metric ss-m-green">
+          <div class="ss-metric-val">{{ detail.products_count }}</div><div class="ss-metric-lbl">Products</div>
+        </div>
+        <div class="ss-metric ss-m-amber">
+          <div class="ss-metric-val">{{ detail.sales_count }}</div><div class="ss-metric-lbl">Sales</div>
+        </div>
+      </div>
+
+      <div class="ss-dsec-title">Site settings</div>
       <!-- editable fields -->
       <b-form @submit.prevent="saveCompany">
         <b-row>
@@ -735,6 +872,14 @@ export default {
       submitting: false,
       companies: [],
       totalRows: 0,
+      // Customer Management grid: client-side search / filter / pagination (all companies are
+      // loaded at once, so this is instant and needs no extra requests).
+      search: "",
+      planFilter: "",
+      statusFilter: "",
+      currentPage: 1,
+      perPage: 10,
+      expandedId: null,   // id of the row whose detail panel is open (click a row to expand)
       impUsers: [],
       impCompany: null,
       // Password reset (super-admin): reset any company user's password + change own.
@@ -819,6 +964,9 @@ export default {
         { value: "PKR", text: "PKR" },
         { value: "USD", text: "$ (USD)" },
       ],
+      // Backup-choice modal state (save on hosting vs download to this computer)
+      backupRow: null,
+      backupBusy: false,
       // Install / Download modal state
       installRow: null,
       phoneRow: null,    // "Connect a phone" modal — which site's scanner link to show
@@ -841,6 +989,36 @@ export default {
     };
   },
   computed: {
+    // --- Customer Management grid: search + filter + pagination (client-side) ---
+    filteredCompanies() {
+      let list = this.companies || [];
+      const q = (this.search || "").trim().toLowerCase();
+      if (q) {
+        list = list.filter(c =>
+          [c.name, c.slug, String(c.id), c.primary_domain].some(v => (v || "").toString().toLowerCase().includes(q))
+        );
+      }
+      if (this.planFilter) list = list.filter(c => (c.plan || "basic") === this.planFilter);
+      if (this.statusFilter) list = list.filter(c => this.statusFilter === "active" ? c.is_active : !c.is_active);
+      return list;
+    },
+    pageCount() {
+      return Math.max(1, Math.ceil(this.filteredCompanies.length / this.perPage));
+    },
+    pagedCompanies() {
+      const start = (this.currentPage - 1) * this.perPage;
+      return this.filteredCompanies.slice(start, start + this.perPage);
+    },
+    showingFrom() {
+      return this.filteredCompanies.length ? (this.currentPage - 1) * this.perPage + 1 : 0;
+    },
+    showingTo() {
+      return Math.min(this.filteredCompanies.length, this.currentPage * this.perPage);
+    },
+    // Count of active sites shown next to the total in the toolbar.
+    activeCount() {
+      return this.filteredCompanies.filter((c) => c.is_active).length;
+    },
     // The plan card object currently chosen in the wizard (defaults to the first).
     selectedPlanObj() {
       return this.plans.find(p => p.key === this.selectedPlan) || this.plans[0];
@@ -878,7 +1056,17 @@ export default {
         : "";
     },
   },
+  watch: {
+    // Any change to the search box or filters jumps back to page 1 so results are visible.
+    search() { this.currentPage = 1; },
+    planFilter() { this.currentPage = 1; },
+    statusFilter() { this.currentPage = 1; },
+    // Keep the page in range if the filtered set shrinks below the current page.
+    pageCount(n) { if (this.currentPage > n) this.currentPage = n; },
+  },
   methods: {
+    // Open/close a row's inline detail panel (clean table → click a company to expand).
+    toggleExpand(id) { this.expandedId = this.expandedId === id ? null : id; },
     // ---- SaaS command-center column helpers (storage / backup / subscription) ----
     apiError(e) { return (e && e.response && e.response.data && e.response.data.message) || 'Request failed'; },
     fmtDate(d) { return d ? String(d).slice(0, 10) : ''; },
@@ -901,13 +1089,45 @@ export default {
         this.getCompanies();
       }).catch(e => this.makeToast('danger', this.apiError(e)));
     },
-    backupNow(row) {
-      this.makeToast('info', `Starting backup for ${row.name}…`);
-      axios.post(`super-admin/backups/${row.id}/run`).then(({ data }) => {
-        this.makeToast(data.success ? 'success' : 'warning',
-          data.success ? `Backup completed for ${row.name}` : `Backup: ${(data.result && data.result.reason) || 'skipped'}`);
-        this.getCompanies();
-      }).catch(e => this.makeToast('danger', this.apiError(e)));
+    openBackup(row) {
+      this.backupRow = row;
+      this.backupBusy = false;
+      this.$bvModal.show('backupChoice');
+    },
+    doBackup(dest) {
+      const row = this.backupRow;
+      if (!row || this.backupBusy) return;
+      this.backupBusy = true;
+
+      if (dest === 'local') {
+        // Stream the .sql straight to the admin's computer (nothing stored on the server).
+        axios.post(`super-admin/backups/${row.id}/run`, { destination: 'local' }, { responseType: 'blob' })
+          .then((resp) => {
+            const url = URL.createObjectURL(new Blob([resp.data], { type: 'application/sql' }));
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `backup-${row.slug || ('company-' + row.id)}.sql`;
+            document.body.appendChild(a); a.click(); a.remove();
+            URL.revokeObjectURL(url);
+            this.makeToast('success', `Backup of ${row.name} downloaded to your computer`);
+            this.$bvModal.hide('backupChoice');
+            this.getCompanies();
+          })
+          .catch(e => this.makeToast('danger', this.apiError(e)))
+          .then(() => { this.backupBusy = false; });
+        return;
+      }
+
+      // Save on hosting (server).
+      axios.post(`super-admin/backups/${row.id}/run`, { destination: 'hosting' })
+        .then(({ data }) => {
+          this.makeToast(data.success ? 'success' : 'warning',
+            data.success ? `Backup of ${row.name} saved on hosting` : `Backup: ${(data.result && data.result.reason) || 'failed'}`);
+          this.$bvModal.hide('backupChoice');
+          this.getCompanies();
+        })
+        .catch(e => this.makeToast('danger', this.apiError(e)))
+        .then(() => { this.backupBusy = false; });
     },
     renewSubscription(row) {
       const months = window.prompt(`Extend "${row.name}" subscription by how many months?`, '1');
@@ -1538,6 +1758,106 @@ export default {
 </script>
 
 <style scoped>
+/* vue-good-table floats the table-actions slot to the right inside a half-width container;
+   override it so our toolbar spans the FULL card width (search far-left, buttons far-right). */
+::v-deep .vgt-global-search { border:none; background:transparent; padding:0 0 4px; }
+::v-deep .vgt-global-search__input { display:none; }
+::v-deep .vgt-global-search__actions { float:none !important; width:100%; margin:0; padding:0; }
+
+/* ===== Customer Management toolbar: search + filter (left) / actions (right) ===== */
+.ss-toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px;
+  flex-wrap:wrap; width:100%; margin:4px 2px 18px; }
+.ss-toolbar-left { display:flex; align-items:center; gap:10px; }
+.ss-toolbar-right { display:flex; align-items:center; flex-wrap:wrap; }
+.ss-search { position:relative; display:flex; align-items:center; }
+.ss-search-ico { position:absolute; left:14px; color:#9aa3b2; font-size:16px; pointer-events:none; }
+.ss-search-input { width:300px; max-width:52vw; height:44px; padding:0 16px 0 40px; font-size:14px;
+  color:#334155; background:#fff; border:1px solid #e6e9f0; border-radius:12px; outline:none; transition:.15s; }
+.ss-search-input::placeholder { color:#9aa3b2; }
+.ss-search-input:focus { border-color:#7c5cff; box-shadow:0 0 0 3px rgba(124,92,255,.12); }
+.ss-toolbar ::v-deep .ss-filter-btn { height:44px; display:inline-flex; align-items:center; gap:8px;
+  padding:0 16px; font-size:14px; font-weight:600; color:#475569; background:#fff;
+  border:1px solid #e6e9f0; border-radius:12px; }
+.ss-toolbar ::v-deep .ss-filter-btn:hover { background:#f8f9fc; }
+.ss-toolbar ::v-deep .ss-filter-menu { border:1px solid #eef0f5; border-radius:12px; padding:6px;
+  box-shadow:0 12px 32px rgba(20,24,40,.12); }
+.ss-count-pill { font-size:12px; color:#8a94a6; margin-left:2px; white-space:nowrap; }
+
+/* ===== Clean companies table ===== */
+.ss-table-wrap { overflow-x:auto; }
+.ss-tbl { width:100%; border-collapse:collapse; }
+.ss-tbl thead th { text-align:left; font-size:11px; letter-spacing:.04em; text-transform:uppercase;
+  color:#9aa3b2; font-weight:700; padding:10px 14px; border-bottom:1px solid #eef0f5; white-space:nowrap; }
+.ss-th-caret { width:34px; }
+.ss-th-plan { width:120px; }
+.ss-th-usage { width:230px; }
+.ss-th-status { width:130px; }
+.ss-th-act { width:60px; }
+.ss-tbl tbody td { padding:15px 14px; border-bottom:1px solid #f0f1f5; vertical-align:middle; font-size:14px; color:#2b2b3a; }
+.ss-tr { transition:background .12s; }
+.ss-tr:hover { background:#faf9ff; }
+.ss-tr.open { background:#f7f5ff; }
+.ss-td-caret { cursor:pointer; }
+.ss-caret { display:inline-block; width:16px; color:#b4bbc6; transition:transform .15s, color .15s; user-select:none; font-size:11px; }
+.ss-tr.open .ss-caret { transform:rotate(90deg); color:#7c5cff; }
+.ss-cname { font-weight:600; color:#7c5cff; cursor:pointer; }
+.ss-cname:hover { text-decoration:underline; color:#5331d6; }
+.ss-usage-main { font-weight:600; color:#2b2b3a; }
+.ss-usage-sub { font-size:12px; color:#9aa3b2; margin-top:3px; }
+.ss-bar--inline { width:150px; margin-top:6px; }
+.ss-td-act { text-align:right; }
+.ss-empty { text-align:center; color:#9aa3b2; padding:36px 14px; font-size:14px; }
+
+/* ===== Inline detail panel (expanded row) ===== */
+.ss-detail-row > td { padding:0 !important; background:#faf9ff; border-bottom:1px solid #eef0f5; }
+.ss-panel { padding:20px 24px 22px; animation:ssSlide .18s ease; }
+@keyframes ssSlide { from { opacity:0; transform:translateY(-4px); } to { opacity:1; transform:translateY(0); } }
+.ss-pstats { display:flex; gap:30px; flex-wrap:wrap; margin-bottom:18px; }
+.ss-pstat .v { font-size:22px; font-weight:800; line-height:1.1; }
+.ss-pstat .l { font-size:11px; text-transform:uppercase; letter-spacing:.04em; color:#94a3b8; margin-top:2px; }
+.ss-pstat .v.ss-c-blue { color:#3b82f6 !important; background:none !important; }
+.ss-pstat .v.ss-c-indigo { color:#6366f1 !important; background:none !important; }
+.ss-pstat .v.ss-c-green { color:#22c55e !important; background:none !important; }
+.ss-pstat .v.ss-c-amber { color:#f59e0b !important; background:none !important; }
+.ss-pgrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:12px; margin-bottom:16px; }
+.ss-pcard { background:#fff; border:1px solid #eef0f5; border-radius:12px; padding:13px 15px; }
+.ss-pcard-t { font-size:11px; text-transform:uppercase; letter-spacing:.04em; color:#94a3b8; font-weight:700; margin-bottom:8px; }
+.ss-pcard-big { font-size:14px; font-weight:600; color:#2b2b3a; margin-bottom:9px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-height:22px; }
+.ss-pcard .ss-bar { width:100%; margin:0 0 9px; }
+.ss-pcard-note { font-size:12px; color:#9aa3b2; font-weight:500; }
+.ss-pcard-link { font-size:12px; font-family:monospace; color:#7c5cff; word-break:break-all; display:block; margin-bottom:9px; }
+.ss-plink { display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:600; color:#7c5cff; cursor:pointer; }
+.ss-plink:hover { color:#5331d6; text-decoration:underline; }
+.ss-plink i { font-size:13px; }
+.ss-psettings { display:flex; gap:28px; flex-wrap:wrap; align-items:center; padding:12px 15px; margin-bottom:16px;
+  background:#fff; border:1px solid #eef0f5; border-radius:12px; }
+.ss-pset { display:flex; align-items:center; gap:10px; }
+.ss-pset-lbl { font-size:12px; font-weight:700; color:#64748b; text-transform:uppercase; letter-spacing:.03em; }
+.ss-pactions { display:flex; gap:8px; flex-wrap:wrap; }
+
+/* ===== Pagination footer ===== */
+.ss-foot { display:flex; align-items:center; justify-content:space-between; gap:12px;
+  flex-wrap:wrap; padding:16px 4px 4px; }
+.ss-foot-count { font-size:13px; color:#8a93a3; }
+.ss-pager { display:flex; align-items:center; gap:6px; }
+.ss-pg { min-width:34px; height:34px; padding:0 9px; border:1px solid #e6e9f0; background:#fff;
+  border-radius:9px; font-size:13px; font-weight:600; color:#475569; cursor:pointer; transition:.15s; }
+.ss-pg:hover:not(:disabled):not(.is-active) { background:#f5f6fa; }
+.ss-pg:disabled { opacity:.45; cursor:not-allowed; }
+.ss-pg.is-active { background:#7c5cff; border-color:#7c5cff; color:#fff; }
+
+/* ===== Actions "⋯" menu ===== */
+::v-deep .ss-dots-btn { width:38px; height:34px; display:inline-flex; align-items:center; justify-content:center;
+  padding:0; border:1px solid #e6e9f0 !important; border-radius:9px; background:#fff !important; color:#64748b !important; }
+::v-deep .ss-dots-btn:hover { background:#f5f6fa !important; }
+.ss-dots { font-size:22px; line-height:1; letter-spacing:1px; position:relative; top:-3px; font-weight:700; }
+::v-deep .ss-actions-menu { border:1px solid #eef0f5; border-radius:12px; padding:6px;
+  box-shadow:0 12px 32px rgba(20,24,40,.14); min-width:210px; }
+::v-deep .ss-actions-menu .dropdown-item { display:flex; align-items:center; gap:10px; font-size:13px;
+  padding:8px 12px; border-radius:8px; }
+::v-deep .ss-actions-menu .dropdown-item i { font-size:16px; width:18px; text-align:center; color:#7c5cff; }
+::v-deep .ss-actions-menu .dropdown-item.text-danger i { color:#ef4444; }
+
 /* ===== SaaS command-center table cells (plan / storage / backup / subscription) ===== */
 .ss-cell { display:inline-block; min-width:118px; }
 .ss-badge { display:inline-flex; align-items:center; gap:5px; font-size:11px; font-weight:700; text-transform:capitalize;
@@ -1633,4 +1953,59 @@ export default {
 .cw-nav-spacer { flex:1 1 auto; }
 
 @media (max-width: 680px){ .cw-plans { grid-template-columns:1fr; } }
+</style>
+
+<!-- NON-scoped: a b-modal renders at <body>, outside this component's scoped DOM, so its
+     styles must be global. Everything is prefixed with .ss-detail-modal to stay contained. -->
+<style>
+.ss-detail-modal .modal-content { border:none; border-radius:18px; overflow:hidden;
+  box-shadow:0 24px 60px rgba(17,24,39,.22); }
+.ss-detail-modal .ss-detail-body { padding:0 26px 26px; }
+
+/* Profile header */
+.ss-detail-modal .ss-dh { position:relative; display:flex; align-items:center; gap:16px;
+  margin:0 -26px 20px; padding:26px 26px 22px;
+  background:linear-gradient(120deg,#1e1b4b 0%,#4c1d95 55%,#6d28d9 100%); color:#fff; }
+.ss-detail-modal .ss-dh-close { position:absolute; top:14px; right:16px; width:32px; height:32px;
+  border:none; border-radius:9px; background:rgba(255,255,255,.14); color:#fff; font-size:20px;
+  line-height:1; cursor:pointer; transition:.15s; }
+.ss-detail-modal .ss-dh-close:hover { background:rgba(255,255,255,.28); }
+.ss-detail-modal .ss-dh-avatar { flex:0 0 auto; width:62px; height:62px; border-radius:16px;
+  background:rgba(255,255,255,.16); display:flex; align-items:center; justify-content:center;
+  font-size:28px; font-weight:800; }
+.ss-detail-modal .ss-dh-id { flex:1 1 auto; min-width:0; }
+.ss-detail-modal .ss-dh-name { font-size:22px; font-weight:800; line-height:1.2; }
+.ss-detail-modal .ss-dh-sub { display:inline-flex; align-items:center; gap:6px; margin-top:4px;
+  font-size:13px; color:rgba(255,255,255,.82); text-decoration:none; }
+.ss-detail-modal .ss-dh-sub:hover { color:#fff; text-decoration:underline; }
+.ss-detail-modal .ss-dh-badges { display:flex; flex-direction:column; align-items:flex-end; gap:7px; margin-top:20px; }
+.ss-detail-modal .ss-dh .ss-badge { display:inline-flex; align-items:center; gap:5px; font-size:11px;
+  font-weight:700; text-transform:capitalize; padding:4px 11px; border-radius:20px; line-height:1.4; }
+.ss-detail-modal .ss-dh .ss-dot { width:6px; height:6px; border-radius:50%; background:currentColor; }
+.ss-detail-modal .ss-dh .ss-plan--basic { background:rgba(255,255,255,.18); color:#fff; }
+.ss-detail-modal .ss-dh .ss-plan--max   { background:#dbeafe; color:#1d4ed8; }
+.ss-detail-modal .ss-dh .ss-plan--pro    { background:#ede9fe; color:#6d28d9; }
+.ss-detail-modal .ss-dh .ss-sub--active  { background:#dcfce7; color:#15803d; }
+.ss-detail-modal .ss-dh .ss-sub--expired { background:#fee2e2; color:#b91c1c; }
+
+/* Metric cards */
+.ss-detail-modal .ss-metrics { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:22px; }
+.ss-detail-modal .ss-metric { border:1px solid #eef0f5; border-radius:14px; padding:14px 16px;
+  background:#fff; border-left-width:4px; }
+.ss-detail-modal .ss-metric-val { font-size:22px; font-weight:800; color:#1e293b; line-height:1.1; }
+.ss-detail-modal .ss-metric-lbl { font-size:12px; color:#94a3b8; margin-top:3px; }
+.ss-detail-modal .ss-m-blue   { border-left-color:#3b82f6; }
+.ss-detail-modal .ss-m-indigo { border-left-color:#6366f1; }
+.ss-detail-modal .ss-m-green  { border-left-color:#22c55e; }
+.ss-detail-modal .ss-m-amber  { border-left-color:#f59e0b; }
+
+/* Section titles + nicer dividers inside the modal */
+.ss-detail-modal .ss-dsec-title { font-size:12px; font-weight:700; letter-spacing:.04em;
+  text-transform:uppercase; color:#94a3b8; margin:0 0 12px; }
+.ss-detail-modal hr { border-top:1px solid #eef1f5; margin:22px 0; }
+.ss-detail-modal h6 { font-weight:700; color:#334155; }
+.ss-detail-modal label { font-size:12px; font-weight:600; color:#64748b; margin-bottom:4px; }
+.ss-detail-modal .form-control { border-radius:10px; border-color:#e6e9f0; }
+
+@media (max-width:640px){ .ss-detail-modal .ss-metrics { grid-template-columns:repeat(2,1fr); } }
 </style>

@@ -98,9 +98,20 @@ export default {
   computed: {
     ...mapGetters(["getSideBarToggleProperties", "currentUser"]),
     isSuperAdmin() { return !!(this.currentUser && this.currentUser.is_super_admin); },
+    // get_user_auth hasn't resolved on first paint, so currentUser is empty for ~2-3s. We use
+    // this to tell "user not loaded yet" apart from "loaded and not a super-admin".
+    userLoaded() { return !!(this.currentUser && this.currentUser.username); },
+    onSuperAdminRoute() { return !!(this.$route && this.$route.meta && this.$route.meta.superAdmin); },
     // Super-admin pages render in a dedicated dark-sidebar console (immersive "Customer
     // Management" dashboard), replacing the POS top bar + purple super-admin bar.
-    isSaConsole() { return this.isSuperAdmin && !!(this.$route && this.$route.meta && this.$route.meta.superAdmin); },
+    //
+    // Render the console shell whenever we're on a super-admin route AND the user is EITHER a
+    // confirmed super-admin OR not loaded yet. The "not loaded yet" case is what kills the
+    // 2-3s POS-shell flash on first paint: a super-admin route is only reachable by a
+    // super-admin (router guard + backend both enforce it), so optimistically showing the
+    // console frame while auth resolves is correct — a non-super-admin is bounced away by the
+    // guard the moment auth loads.
+    isSaConsole() { return this.onSuperAdminRoute && (this.isSuperAdmin || !this.userLoaded); },
     sessionExpired() { return this.$store.getters["offline/offlineSessionExpired"]; },
     sessionExpiredPending() { return this.$store.getters["offline/offlineSessionExpiredPending"]; },
     // Subscription / trial expiry bar. Returns null unless the shop's plan/trial ends within

@@ -201,6 +201,24 @@ const actions = {
             context.commit('Notifs_alert', notifs)
             context.commit('show_language', show_language)
 
+            // Post-login landing: a platform super-admin should arrive at the super-admin
+            // command center (Overview), NOT the POS till. We only do this on a FRESH sign-in
+            // (the one-shot sessionStorage marker set by the login page) and clear the marker
+            // right away, so the super-admin can still open the POS via "Back to POS"/"POS"
+            // without being bounced back here on every navigation.
+            try {
+                if (sessionStorage.getItem('pos_just_logged_in')) {
+                    // Consume the one-shot marker for EVERY fresh login (never leave it stale
+                    // for a regular user), but only bounce a super-admin to the console — and
+                    // only if the login page didn't already land them there directly.
+                    sessionStorage.removeItem('pos_just_logged_in');
+                    if (user && (user.is_super_admin == 1 || user.is_super_admin === true)
+                        && router.currentRoute.path !== '/app/super-admin/overview') {
+                        router.replace('/app/super-admin/overview').catch(function () {});
+                    }
+                }
+            } catch (e) { /* never let the landing redirect break auth hydration */ }
+
             context.commit('SetDefaultLanguage', default_language)
 
             // Offline-first: cache the session so the app can still authenticate when the

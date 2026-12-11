@@ -61,16 +61,53 @@ class BackupController extends Controller
     }
 
     /** Super-admin "Backup now" — force a backup for this shop regardless of plan policy. */
-    public function runNow($id)
+    public function runNow(Request $request, $id)
     {
         $company = Company::withoutGlobalScopes()->findOrFail($id);
-        $result  = BackupEngine::run((int) $company->id, true); // force=true
-        $last    = DB::table('company_backups')->where('company_id', $company->id)
-            ->orderByDesc('id')->first();
+        $dest    = $request->input('destination', 'hosting'); // 'hosting' | 'local'
 
+        // DOWNLOAD TO THE ADMIN'S COMPUTER: stream the shop's SQL dump straight to the browser;
+        // nothing is kept on the server. Pure-PHP export so it works on Hostinger (no exec).
+        if ($dest === 'local') {
+            try {
+                $sql   = \App\Support\CompanyBackup::sql((int) $company->id);
+                $fname = 'backup-' . ($company->slug ?: ('company-' . $company->id)) . '-' . now()->format('Y-m-d_His') . '.sql';
+                BackupEngine::recordResult((int) $company->id, 'download', [
+                    'status' => 'ok', 'size_mb' => max(1, (int) ceil(strlen($sql) / (1024 * 1024))), 'file' => $fname,
+                ]);
+                return response($sql, 200, [
+                    'Content-Type'        => 'application/sql',
+                    'Content-Disposition' => 'attachment; filename="' . $fname . '"',
+                ]);
+            } catch (\Throwable $e) {
+                BackupEngine::recordResult((int) $company->id, 'download', ['status' => 'error', 'reason' => $e->getMessage()]);
+                return response()->json(['success' => false, 'message' => 'Backup failed: ' . $e->getMessage()], 500);
+            }
+        }
+
+        // SAVE ON HOSTING: write the .sql onto the server (re-downloadable later from the ledger).
+        // On a real DESKTOP install the mysqldump engine still runs (exec works there); on the
+        // cloud we use the pure-PHP per-shop exporter.
+        try {
+            if (\App\Support\DesktopLicense::isDesktop()) {
+                $result = BackupEngine::run((int) $company->id, true); // force=true (whole local DB)
+                $ok     = ($result['status'] ?? '') === 'ok';
+            } else {
+                $info = \App\Support\CompanyBackup::toFile((int) $company->id);
+                BackupEngine::recordResult((int) $company->id, 'hosting', [
+                    'status' => 'ok', 'size_mb' => $info['size_mb'], 'file' => $info['filename'], 'local' => $info['path'],
+                ]);
+                $ok = true;
+            }
+        } catch (\Throwable $e) {
+            BackupEngine::recordResult((int) $company->id, 'hosting', ['status' => 'error', 'reason' => $e->getMessage()]);
+            $ok = false; $result = ['status' => 'error', 'reason' => $e->getMessage()];
+        }
+
+        $last = DB::table('company_backups')->where('company_id', $company->id)->orderByDesc('id')->first();
         return response()->json([
-            'success' => ($result['status'] ?? '') === 'ok',
-            'result'  => $result,
+            'success' => $ok,
+            'result'  => $result ?? ['status' => $ok ? 'ok' : 'error'],
             'last'    => $last,
         ]);
     }

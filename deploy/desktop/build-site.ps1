@@ -16,6 +16,7 @@ param(
   [Parameter(Mandatory=$true)][string]$SeedFile,
   [string]$CloudUrl = "https://techsolspos.techsolsint.com",
   [int]$DbPort = 0,
+  [int]$WebPort = 0,
   [int]$RequireKey = 0,
   [switch]$SkipCompile
 )
@@ -42,6 +43,13 @@ $InstallDirName = "ElitePOS-$SlugSafe"
 # The port is ALLOCATED by PortAllocator (passed in via -DbPort, freed/reused as sites come and
 # go). Fallback to a company-id-derived port if the caller didn't pass one (e.g. a manual build).
 if ($DbPort -le 0) { $DbPort = 33000 + $CompanyId }
+# UNIQUE web-server port per site too (PHPDesktop's bundled server). Previously hard-coded 8899
+# for EVERY site, so two single-site apps on one PC fought over 0.0.0.0:8899 and the 2nd failed
+# to start. Derive it from the (already unique) DB port so it needs no separate pool and stays
+# stable per site: DB 33000-33999 -> web 8800-9799. Baked into settings.json + .env + the
+# firewall rule below. Clamp to a sane range if a caller passed an odd DbPort.
+if ($WebPort -le 0) { $WebPort = 8800 + ($DbPort - 33000) }
+if ($WebPort -lt 1024 -or $WebPort -gt 65535) { $WebPort = 8800 + ($CompanyId % 1000) }
 
 function Step($m){ Write-Host "`n==== $m ====" -ForegroundColor Cyan }
 
@@ -50,7 +58,7 @@ if (-not (Test-Path $SeedFile)) { throw "Seed file not found: $SeedFile" }
 Step "1/7 Fresh dist from PHPDesktop (company $CompanyId / $Slug)"
 # Kill any bundled mysqld from a previous build of THIS site so it isn't holding file
 # locks (which would leave a partial dist and make the MariaDB copy nest into bin\bin).
-Get-CimInstance Win32_Process -Filter "Name='mysqld.exe'" | Where-Object { $_.CommandLine -like "*dist-site-$CompanyId*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+Get-CimInstance Win32_Process -Filter "Name='mysqld.exe'" | Where-Object { $_.CommandLine -like "*dist-full-$CompanyId*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Start-Sleep -Seconds 2
 if (Test-Path $OutDir) { Remove-Item $OutDir -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $Dist | Out-Null
@@ -58,6 +66,13 @@ Copy-Item "$PdSrc\*" $Dist -Recurse -Force
 Rename-Item "$Dist\phpdesktop-chrome.exe" "ElitePOS.exe" -Force
 if (Test-Path "$Dist\www") { Remove-Item "$Dist\www" -Recurse -Force }
 Copy-Item "$Desktop\settings.json" "$Dist\settings.json" -Force
+# Bake THIS site's unique web-server port into settings.json so PHPDesktop binds its own port
+# (several single-site apps can then run on one PC). Literal replace of the template's 8899.
+$sj = Get-Content "$Dist\settings.json" -Raw
+$sj = $sj.Replace('["0.0.0.0", 8899]', '["0.0.0.0", ' + $WebPort + ']')
+# ASCII (not UTF8) — PowerShell 5.1's UTF8 writes a BOM, which PHPDesktop's JSON parser chokes
+# on. settings.json is ASCII-only, so ASCII is safe and BOM-free (matches the .env writes).
+Set-Content "$Dist\settings.json" $sj -Encoding ASCII
 Copy-Item "$Desktop\php.ini"       "$Dist\php\php.ini"    -Force
 
 Step "2/7 Copy the Laravel app into www (runtime files ONLY - no docs/source/dumps/keys)"
@@ -82,6 +97,13 @@ foreach ($d in @("storage\app\public","storage\logs","storage\framework\cache\da
 }
 $pruned = Get-ChildItem -LiteralPath "\\?\$Dist\www" -File -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.FullName.Length -gt 255 }
 foreach ($f in $pruned) { Remove-Item -LiteralPath $f.FullName -Force -ErrorAction SilentlyContinue }
+# Pruning long paths (>255) is a guard so robocopy/Inno/the target FS don't choke — but if a
+# NEEDED file is ever that deep it would vanish silently. Surface exactly what was dropped so a
+# runtime "class not found" after an install can be traced here instead of being a mystery.
+if ($pruned.Count -gt 0) {
+  Write-Warning ("Pruned {0} over-long (>255 char) path(s) from the bundle:" -f $pruned.Count)
+  foreach ($f in $pruned) { Write-Warning ("  dropped: " + $f.FullName.Replace("\\?\$Dist\www\", "www\")) }
+}
 foreach ($bad in @("storage\oauth-private.key","storage\app\code-update","storage\app\license","resources\src")) {
   if (Test-Path "$Dist\www\$bad") { throw "SECURITY: $bad must never be in the bundle" }
 }
@@ -107,6 +129,8 @@ if ($e -match '(?m)^APP_KEY=\s*$') {
 if ($e -match '(?m)^SYNC_ROLE=') { $e = $e -replace '(?m)^SYNC_ROLE=.*','SYNC_ROLE=desktop' } else { $e = $e.TrimEnd() + "`r`nSYNC_ROLE=desktop`r`n" }
 $e = $e -replace '(?m)^CLOUD_SYNC_BASE_URL=.*', ('CLOUD_SYNC_BASE_URL=' + $CloudUrl)
 $e = $e -replace '(?m)^CLOUD_SYNC_TOKEN=.*', ('CLOUD_SYNC_TOKEN=' + $Token)
+# Match APP_URL to THIS site's web port (used for Laravel URL generation / asset links).
+$e = $e -replace '(?m)^APP_URL=.*', ('APP_URL=http://127.0.0.1:' + $WebPort)
 Set-Content $envPath $e -Encoding ASCII
 
 Step "4/7 Unpack portable MariaDB"
@@ -205,7 +229,26 @@ $lb = $lb.Replace('*ElitePOS*mariadb*', '*' + $InstallDirName + '*mariadb*')
 $lb = $lb.Replace('%APPDATA%\ElitePOS\sync-token.log', '%APPDATA%\' + $InstallDirName + '\sync-token.log')
 Set-Content "$Dist\launch.bat" $lb -Encoding ASCII
 Write-Host "  site DB port = $DbPort (unique per site)"
+Write-Host "  site web port = $WebPort (unique per site)"
 Copy-Item "$Desktop\launch.vbs" "$Dist\launch.vbs" -Force
+
+Step "6.5/7 Verify the assembled bundle is complete (fail loudly before compiling a broken .exe)"
+# A compile can succeed (size-sane) yet the app still fail to START on the customer's PC if a
+# critical runtime file is missing (engine exe, php, bundled DB, Laravel entrypoint, vendor
+# autoloader, a real APP_KEY, the seeded data dir). Check them here so the gap is caught on the
+# BUILD box, not by the shopkeeper. (This is the "no smoke test" gap addressed.)
+$required = @(
+  "$Dist\ElitePOS.exe", "$Dist\php\php.exe",
+  "$Dist\mariadb\bin\mariadb.exe", "$Dist\mariadb\bin\mysqld.exe",
+  "$Dist\www\public\index.php", "$Dist\www\vendor\autoload.php",
+  "$Dist\www\.env", "$Dist\settings.json", "$Dist\launch.bat", "$Dist\launch.vbs"
+)
+$missing = $required | Where-Object { -not (Test-Path $_) }
+if ($missing.Count -gt 0) { throw ("Bundle incomplete - missing:`n  " + ($missing -join "`n  ")) }
+if (-not (Test-Path "$Dist\mariadb\data-seed")) { throw "Bundle incomplete - seeded DB folder (mariadb\data-seed) missing" }
+$envCheck = Get-Content "$Dist\www\.env" -Raw
+if ($envCheck -notmatch '(?m)^APP_KEY=base64:.+$') { throw "Bundle .env has no valid APP_KEY - the app would 500 on every request" }
+Write-Host "bundle verified: engine + php + MariaDB + app + seed + APP_KEY all present"
 
 if ($SkipCompile) {
   Step "7/7 SKIPPED compile (-SkipCompile). Dist ready at: $Dist"
@@ -218,7 +261,7 @@ $outBase = "Techsols-POS-$Slug-Setup"
 # data folder (set in launch.bat above) so this single-site app is fully independent.
 # Per-site license gate (online verify at install). RequireKey=1 makes the installer demand a
 # valid, online-verified key (and bind THIS machine) before it will finish.
-$isccArgs = @("/dSourceDir=$Dist", "/dOutputDir=$OutDir", "/dOutputBaseFilename=$outBase", "/dAppName=Techsols POS - $Slug", "/dInstallDirName=$InstallDirName", "/dRequireKey=$RequireKey", "/dCloudUrl=$CloudUrl", "/dSiteToken=$Token", "installer.iss")
+$isccArgs = @("/dSourceDir=$Dist", "/dOutputDir=$OutDir", "/dOutputBaseFilename=$outBase", "/dAppName=Techsols POS - $Slug", "/dInstallDirName=$InstallDirName", "/dRequireKey=$RequireKey", "/dCloudUrl=$CloudUrl", "/dSiteToken=$Token", "/dWebPort=$WebPort", "installer.iss")
 Push-Location $Desktop
 & $iscc @isccArgs 2>&1 | Select-Object -Last 5
 Pop-Location

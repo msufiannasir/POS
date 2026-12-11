@@ -436,7 +436,11 @@ class ProductsController extends BaseController
             ]);
 
 
-            \DB::transaction(function () use ($request) {
+            // NOTE: $writeCompanyId MUST be captured — it's used inside this closure (the elite
+            // cost-from-price check, the SyncOutbox record and the opening-stock sync). Omitting it
+            // throws "Undefined variable $writeCompanyId" at the cost-from-price line and fails
+            // EVERY single/combo product save (this is what broke the phone's "Add product").
+            \DB::transaction(function () use ($request, $writeCompanyId) {
 
                 //-- Create New Product
                 $Product = new Product;

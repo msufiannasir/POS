@@ -135,7 +135,24 @@ export default {
               this.$t("Success")
             );
 
-          window.location = '/';
+          // Decide the landing page HERE, on the login screen, so a platform super-admin
+          // goes STRAIGHT to the command center — the POS till never renders, so there's no
+          // 2-3s flash before a redirect. The login endpoint returns is_super_admin for the
+          // AJAX login. Everyone else lands on the normal home ('/').
+          var landing = '/';
+          try {
+            var d = response && response.data;
+            if (d && (d.is_super_admin == 1 || d.is_super_admin === true)) {
+              landing = '/app/super-admin/overview';
+            }
+          } catch (e) { /* fall back to home */ }
+
+          // One-shot safety-net marker: if the direct landing above ever doesn't apply (e.g.
+          // the login response lacked the flag), the app bootstrap still bounces a super-admin
+          // to the console once. Cleared on first use so it never traps them on the POS.
+          try { sessionStorage.setItem('pos_just_logged_in', '1'); } catch (e) {}
+
+          window.location = landing;
            
           NProgress.done();
           this.loading = false;

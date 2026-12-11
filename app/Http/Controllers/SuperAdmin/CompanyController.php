@@ -44,6 +44,18 @@ class CompanyController extends Controller
      */
     public function index()
     {
+        // Keep the storage meter fresh WITHOUT a cron: recompute every shop's usage snapshot at
+        // most once per calendar day when this panel is opened (the Hostinger crontab is empty, so
+        // the scheduled `storage:recompute` never fires on its own). Cache-debounced so a repeat
+        // load the same day is a no-op, and fully guarded so it can never slow or break the panel.
+        try {
+            if (\Illuminate\Support\Facades\Cache::add('sa_storage_recompute:' . now()->toDateString(), 1, now()->endOfDay())) {
+                foreach (Company::withoutGlobalScopes()->whereNull('deleted_at')->pluck('id') as $cid) {
+                    \App\Support\StorageMeter::recompute((int) $cid);
+                }
+            }
+        } catch (\Throwable $e) { /* never let the meter break the panel */ }
+
         $companies = Company::query()
             ->select('companies.*')
             ->selectSub(fn ($q) => $q->from('users')->whereColumn('users.company_id', 'companies.id')->selectRaw('count(*)'), 'users_count')

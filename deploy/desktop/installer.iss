@@ -36,6 +36,11 @@
 #ifndef SiteToken
   #define SiteToken ""
 #endif
+; Per-site web-server port (build-site.ps1 bakes it into settings.json + .env and passes it here
+; so the LAN firewall rule opens THIS site's port, not a hard-coded 8899).
+#ifndef WebPort
+  #define WebPort "8899"
+#endif
 
 [Setup]
 AppName={#AppName}
@@ -207,7 +212,7 @@ begin
       succeeds and the shop can add the rule later. Delete-then-add avoids duplicates on reinstall. }
     ShellExec('runas', ExpandConstant('{cmd}'),
       '/c netsh advfirewall firewall delete rule name="{#AppName} Scanner (LAN)" >nul 2>&1 & ' +
-      'netsh advfirewall firewall add rule name="{#AppName} Scanner (LAN)" dir=in action=allow protocol=TCP localport=8899 profile=private',
+      'netsh advfirewall firewall add rule name="{#AppName} Scanner (LAN)" dir=in action=allow protocol=TCP localport={#WebPort} profile=private',
       '', SW_HIDE, ewWaitUntilTerminated, RC);
   end;
   if (CurStep = ssPostInstall) and ('{#RequireKey}' = '1') then begin
