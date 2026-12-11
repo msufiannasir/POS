@@ -411,8 +411,24 @@ class CompanyController extends Controller
             ? DB::table('company_domains')->where('company_id', $id)->where('type', 'subdomain')->value('domain')
             : null;
 
+        // Append the same SaaS command-center fields the list shows, so the full site page can
+        // render subscription / storage / backup without a second request.
+        $arr  = $company->toArray();
+        $meta = $company->planMeta();
+        $arr['storage']            = \App\Support\StorageMeter::summary($company);
+        $arr['seat_limit']         = $company->seatLimit();
+        $arr['plan_price_monthly'] = (int) ($meta['price_monthly'] ?? 0);
+        $arr['plan_currency']      = $meta['currency'] ?? 'PKR';
+        $arr['subscription']       = \App\Support\Subscription::info($company);
+        $lastBackup = \Illuminate\Support\Facades\Schema::hasTable('company_backups')
+            ? DB::table('company_backups')->where('company_id', $id)->orderByDesc('id')->first()
+            : null;
+        $arr['backup_health']  = $lastBackup->status ?? 'none';
+        $arr['backup_last_at'] = $lastBackup->finished_at ?? null;
+        $arr['primary_domain'] = $primaryDomain;
+
         return response()->json([
-            'company'         => $company,
+            'company'         => $arr,
             'primary_domain'  => $primaryDomain,
             'platform_domain' => $this->platformDomain(),
         ]);

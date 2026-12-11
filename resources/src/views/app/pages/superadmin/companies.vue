@@ -63,7 +63,7 @@
                   <span class="ss-caret">&#9654;</span>
                 </td>
                 <td>
-                  <a href="#" @click.prevent="toggleExpand(row.id)" class="ss-cname" title="Click to view details">{{ row.name }}</a>
+                  <a href="#" @click.prevent="openSitePage(row)" class="ss-cname" title="Open full site page">{{ row.name }}</a>
                 </td>
                 <td>
                   <span class="ss-badge" :class="'ss-plan--' + (row.plan || 'basic')">{{ row.plan || 'basic' }}</span>
@@ -199,7 +199,7 @@
 
                     <!-- quick actions -->
                     <div class="ss-pactions">
-                      <b-button size="sm" variant="primary" @click="openDetail(row)"><i class="i-Settings mr-1"></i> Manage site</b-button>
+                      <b-button size="sm" variant="primary" @click="openSitePage(row)"><i class="i-Settings mr-1"></i> Manage site</b-button>
                       <b-button size="sm" variant="outline-primary" @click="openBackup(row)">Backup now</b-button>
                       <b-button size="sm" variant="outline-primary" @click="renewSubscription(row)">Renew</b-button>
                       <b-button size="sm" variant="outline-primary" @click="impersonate(row)">Impersonate</b-button>
@@ -1072,6 +1072,8 @@ export default {
   methods: {
     // Open/close a row's inline detail panel (clean table → click a company to expand).
     toggleExpand(id) { this.expandedId = this.expandedId === id ? null : id; },
+    // Open the full single-site command-center page (click the site name / Manage site).
+    openSitePage(row) { this.$router.push("/app/super-admin/companies/" + row.id); },
     // ---- SaaS command-center column helpers (storage / backup / subscription) ----
     apiError(e) { return (e && e.response && e.response.data && e.response.data.message) || 'Request failed'; },
     fmtDate(d) { return d ? String(d).slice(0, 10) : ''; },

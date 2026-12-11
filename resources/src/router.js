@@ -1096,6 +1096,16 @@ const baseRoutes = [
                         /* webpackChunkName: "superadmin" */ "./views/app/pages/superadmin/companies"
                     )
             },
+            // Super-admin: full single-site command center (click a site name on the list)
+            {
+                path: "/app/super-admin/companies/:id",
+                name: "superadmin-company-detail",
+                meta: { superAdmin: true },
+                component: () =>
+                    import(
+                        /* webpackChunkName: "superadmin" */ "./views/app/pages/superadmin/company_detail"
+                    )
+            },
             // Super-admin: SaaS command-center overview (KPIs + growth)
             {
                 path: "/app/super-admin/overview",
