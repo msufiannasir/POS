@@ -292,8 +292,7 @@
 
     <!-- Backup choice -->
     <b-modal hide-footer size="sm" id="cdBackupChoice" :title="company ? ('Backup — ' + company.name) : 'Backup'">
-      <p class="small text-muted mb-3">Back up this shop's database records as a <strong>.sql</strong> file. Choose where to keep it:</p>
-      <b-button block variant="outline-primary" class="mb-2 text-left" :disabled="backupBusy" @click="doBackup('hosting')"><i class="i-Data-Backup mr-1"></i> Save on hosting<small class="d-block text-muted">Kept on the server — re-download later.</small></b-button>
+      <p class="small text-muted mb-3">Download this shop's database records as a <strong>.sql</strong> file. Tip: save it into your <strong>OneDrive</strong> folder to keep the backup in the cloud.</p>
       <b-button block variant="primary" class="text-left" :disabled="backupBusy" @click="doBackup('local')"><i class="i-Download mr-1"></i> Download to this computer<small class="d-block">Saves straight to your PC now.</small></b-button>
       <div v-if="backupBusy" class="text-center text-muted small mt-3"><i class="i-Loading"></i> Preparing backup…</div>
     </b-modal>
