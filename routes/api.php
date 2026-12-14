@@ -842,6 +842,11 @@ Route::middleware(['auth:api', 'super_admin'])->prefix('super-admin')->group(fun
     // Platform-wide AI (Bill Scanner) credential — set the Anthropic API key in .env.
     Route::get('ai-settings',                'SuperAdmin\AiSettingsController@show');
     Route::put('ai-settings',                'SuperAdmin\AiSettingsController@update');
+    // Subscription Plans manager (DB-backed; drives Add-Site + Renew/change-plan).
+    Route::get('plans',                      'SuperAdmin\PlanController@index');
+    Route::post('plans',                     'SuperAdmin\PlanController@store');
+    Route::put('plans/{id}',                 'SuperAdmin\PlanController@update');
+    Route::delete('plans/{id}',              'SuperAdmin\PlanController@destroy');
     Route::get('companies',                  'SuperAdmin\CompanyController@index');
     Route::post('companies',                 'SuperAdmin\CompanyController@store');
     Route::get('companies/{id}/detail',      'SuperAdmin\CompanyController@show');

@@ -25,7 +25,7 @@ class MetricsController extends Controller
     public function overview(Request $request)
     {
         return response()->json(Cache::remember('superadmin.metrics.overview', 900, function () {
-            $plans = config('plans.plans', []);
+            $plans = \App\Support\Plans::all();
             $priceOf = fn ($plan) => (int) ($plans[$plan]['price_monthly'] ?? 0);
 
             $companies = Company::withoutGlobalScopes()->whereNull('deleted_at')
@@ -102,7 +102,7 @@ class MetricsController extends Controller
     /** Subscribers table (Mockup 3): one row per shop with plan, dates, state. */
     public function subscriptions(Request $request)
     {
-        $plans = config('plans.plans', []);
+        $plans = \App\Support\Plans::all();
         $companies = Company::withoutGlobalScopes()->whereNull('deleted_at')
             ->orderBy('id')
             ->get(['id', 'name', 'email', 'plan', 'is_active', 'is_trial', 'trial_ends_at', 'subscription_ends_at', 'last_verified_at', 'created_at']);

@@ -51,10 +51,10 @@ class Company extends Model
 
     // ---------------- Plan + storage/seat resolution ----------------
 
-    /** The plan definition from config/plans.php for this company (falls back to basic). */
+    /** The plan definition (DB-backed via App\Support\Plans) for this company (falls back to basic). */
     public function planMeta(): array
     {
-        $plans = config('plans.plans', []);
+        $plans = \App\Support\Plans::all();
         $key   = $this->plan ?: 'basic';
         return $plans[$key] ?? ($plans['basic'] ?? []);
     }

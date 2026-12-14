@@ -1116,6 +1116,16 @@ const baseRoutes = [
                         /* webpackChunkName: "superadmin" */ "./views/app/pages/superadmin/overview"
                     )
             },
+            // Super-admin: Plans manager (create / edit DB-backed subscription plans)
+            {
+                path: "/app/super-admin/plans",
+                name: "superadmin-plans",
+                meta: { superAdmin: true },
+                component: () =>
+                    import(
+                        /* webpackChunkName: "superadmin" */ "./views/app/pages/superadmin/plans"
+                    )
+            },
             // Super-admin: subscriptions / subscribers (plan, renewal, status)
             {
                 path: "/app/super-admin/subscriptions",

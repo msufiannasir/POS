@@ -69,7 +69,7 @@ class BackupEngine
         $companyId = $companyId ?: self::resolveCompanyId();
         try {
             $plan = self::resolvePlan();
-            $def  = config('plans.plans.' . $plan, config('plans.plans.basic', []));
+            $def  = \App\Support\Plans::get($plan) ?: \App\Support\Plans::get('basic');
 
             // $force (super-admin "Backup now") runs regardless of the plan's auto-backup policy.
             if (!$force && empty($def['daily_local_backup'])) {

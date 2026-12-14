@@ -6,13 +6,10 @@
     <div class="sa-navbar-inner">
       <span class="sa-navbar-title"><i class="i-Administrator"></i> Super Admin</span>
 
-      <router-link class="sa-link" to="/app/super-admin/overview"><i class="i-Bar-Chart"></i> Overview</router-link>
-      <router-link class="sa-link" to="/app/super-admin/companies"><i class="i-Administrator"></i> Sites</router-link>
-      <router-link class="sa-link" to="/app/super-admin/subscriptions"><i class="i-Credit-Card"></i> Subscriptions</router-link>
-      <router-link class="sa-link" to="/app/super-admin/admins"><i class="i-Lock-User"></i> Admin Management</router-link>
-      <router-link class="sa-link" to="/app/super-admin/feature-control"><i class="i-Gears"></i> Feature Control</router-link>
-      <router-link class="sa-link" to="/app/super-admin/branding"><i class="i-Photo-2"></i> Branding</router-link>
-      <router-link class="sa-link" to="/app/super-admin/software-updates"><i class="i-Download"></i> Software Updates</router-link>
+      <!-- Single clean action: back to the super-admin portal (everything else lives in its sidebar). -->
+      <router-link class="sa-portal-btn" to="/app/super-admin/companies">
+        <i class="i-Building"></i> Customer Management
+      </router-link>
 
       <div class="sa-spacer"></div>
 
@@ -106,6 +103,15 @@ export default {
 .sa-link i { font-size: 15px; }
 .sa-link:hover { background: rgba(255, 255, 255, .16); color: #fff; }
 .sa-link.router-link-active { background: rgba(255, 255, 255, .22); color: #fff; }
+/* Primary "Customer Management" pill — the one clean action on the bar. */
+.sa-portal-btn {
+  display: inline-flex; align-items: center; gap: 8px; text-decoration: none;
+  background: rgba(255, 255, 255, .95); color: #3b2a66;
+  padding: 7px 18px; border-radius: 40px; font-size: 13px; font-weight: 700; white-space: nowrap;
+  transition: background .15s, box-shadow .15s;
+}
+.sa-portal-btn:hover { background: #fff; color: #3b2a66; box-shadow: 0 2px 10px rgba(0,0,0,.18); }
+.sa-portal-btn i { font-size: 15px; }
 .sa-spacer { flex: 1 1 auto; }
 .sa-navbar .sa-site-switcher > .btn.dropdown-toggle,
 .sa-navbar .sa-site-switcher > button.dropdown-toggle {

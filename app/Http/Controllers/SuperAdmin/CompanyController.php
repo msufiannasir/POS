@@ -169,7 +169,7 @@ class CompanyController extends Controller
             // This backend rule is authoritative — the frontend only sanitizes for UX.
             'slug'           => 'nullable|string|max:191|regex:/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/|unique:companies,slug',
             // Subscription wizard (step 2/3). All optional — a plain create (no wizard) still works.
-            'plan'            => 'nullable|string|in:' . implode(',', array_keys(config('plans.plans', []))),
+            'plan'            => 'nullable|string|in:' . implode(',', array_keys(\App\Support\Plans::all())),
             'is_trial'        => 'nullable|boolean',
             'onedrive_folder' => 'nullable|string|max:512',
             // Owner / shop phone — required; stored on settings.CompanyPhone by the onboarding service.
@@ -244,7 +244,7 @@ class CompanyController extends Controller
      */
     private function applyPlanToCompany(Company $company, string $plan, bool $isTrial, ?string $onedriveFolder): void
     {
-        $plans = config('plans.plans', []);
+        $plans = \App\Support\Plans::all();
         $def   = $plans[$plan] ?? ($plans['basic'] ?? null);
         if (!$def) return;
 
@@ -276,30 +276,7 @@ class CompanyController extends Controller
      */
     private function seedPlanFeatures(int $companyId, string $plan): void
     {
-        $plans = config('plans.plans', []);
-        $def   = $plans[$plan] ?? ($plans['basic'] ?? null);
-        if (!$def) return;
-
-        $catalog = array_keys(config('features', []));
-        $granted = ($def['features'] ?? []) === '*'
-            ? $catalog
-            : array_values(array_intersect($catalog, (array) ($def['features'] ?? [])));
-        $disabled = array_values(array_diff($catalog, $granted));
-
-        DB::transaction(function () use ($companyId, $disabled) {
-            DB::table('company_features')->where('company_id', $companyId)->where('scope', 'superadmin')->delete();
-            if (!empty($disabled)) {
-                $now  = now();
-                $rows = array_map(fn ($k) => [
-                    'company_id' => $companyId,
-                    'feature'    => $k,
-                    'scope'      => 'superadmin',
-                    'created_at' => $now,
-                    'updated_at' => $now,
-                ], $disabled);
-                DB::table('company_features')->insert($rows);
-            }
-        });
+        \App\Support\PlanFeatures::seed($companyId, $plan);
     }
 
     /**
@@ -313,7 +290,7 @@ class CompanyController extends Controller
     public function renewSubscription(Request $request, $id)
     {
         $data = $request->validate([
-            'plan'    => 'nullable|string|in:' . implode(',', array_keys(config('plans.plans', []))),
+            'plan'    => 'nullable|string|in:' . implode(',', array_keys(\App\Support\Plans::all())),
             'months'  => 'nullable|integer|min:1|max:120',
             'ends_at' => 'nullable|date',
             'extend'  => 'nullable|boolean',   // only extend the expiry when explicitly asked
@@ -322,7 +299,7 @@ class CompanyController extends Controller
 
         // Change plan first (re-seed features + backup_mode) if requested.
         if (!empty($data['plan']) && $data['plan'] !== $company->plan) {
-            $def = config('plans.plans.' . $data['plan'], []);
+            $def = \App\Support\Plans::get($data['plan']);
             $company->plan        = $data['plan'];
             $company->backup_mode = $def['backup_mode'] ?? $company->backup_mode;
             $this->seedPlanFeatures((int) $company->id, $data['plan']);
@@ -373,7 +350,7 @@ class CompanyController extends Controller
         $S = \Illuminate\Support\Facades\Schema::class;
 
         $company->plan = 'basic';
-        $company->backup_mode = config('plans.plans.basic.backup_mode', $company->backup_mode);
+        $company->backup_mode = \App\Support\Plans::get('basic')['backup_mode'] ?? $company->backup_mode;
         if ($S::hasColumn('companies', 'subscription_ends_at')) $company->subscription_ends_at = null;
         if ($S::hasColumn('companies', 'trial_ends_at'))        $company->trial_ends_at = null;
         if ($S::hasColumn('companies', 'is_trial'))             $company->is_trial = false;

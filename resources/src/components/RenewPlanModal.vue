@@ -19,7 +19,7 @@
     <div class="rp-plans">
       <div v-for="p in plans" :key="p.key" class="rp-plan" :class="{ sel: renewPlan === p.key }" @click="renewPlan = p.key">
         <div v-if="target && (target.plan || 'basic') === p.key" class="rp-cur">CURRENT</div>
-        <div v-else-if="p.key === 'max'" class="rp-ribbon">POPULAR</div>
+        <div v-else-if="p.is_popular" class="rp-ribbon">POPULAR</div>
         <div class="rp-phead">
           <span class="rp-radio"><i v-if="renewPlan === p.key" class="i-Yes"></i></span>
           <div>
@@ -27,10 +27,10 @@
             <div class="rp-pprice">{{ planPriceLabel(p) }}</div>
           </div>
         </div>
-        <div class="rp-specs" v-if="planSpecs[p.key]">
-          <span class="rp-chip">{{ planSpecs[p.key].seats }}</span>
-          <span class="rp-chip">{{ planSpecs[p.key].storage }}</span>
-          <span class="rp-chip">{{ planSpecs[p.key].backup }}</span>
+        <div class="rp-specs" v-if="p.specs">
+          <span class="rp-chip">{{ p.specs.seats }}</span>
+          <span class="rp-chip">{{ p.specs.storage }}</span>
+          <span class="rp-chip">{{ p.specs.backup }}</span>
         </div>
         <ul class="rp-feat">
           <li v-for="(f,i) in p.included" :key="'i'+i" class="ok"><i class="i-Yes"></i>{{ f }}</li>
@@ -92,24 +92,8 @@ export default {
       renewMonths: 1,
       extend: false,     // OFF = change plan/features only (keep expiry); ON = add months
       renewBusy: false,
-      // Display mirror of config/plans.php (the backend maps the chosen key to features).
-      // Monthly price per plan in each currency. PLACEHOLDERS — set the real numbers here.
-      plans: [
-        { key: "basic", name: "Basic", priceMonthly: { PKR: 0, USD: 0 },
-          included: ["Full offline POS (desktop .exe)", "All core POS features", "Version update on request", "Local backups — manual only"],
-          excluded: ["Automatic daily backup", "Cloud backups", "Mobile selling", "AI features"] },
-        { key: "max", name: "Max", priceMonthly: { PKR: 3000, USD: 10 },
-          included: ["Always on the latest version", "Mobile selling — 1 salesperson", "Mobile product create / update + photos", "Mobile invoice sharing (text)", "Automatic daily backup saved on your PC", "Cloud backups kept 1 month"],
-          excluded: ["AI features"] },
-        { key: "pro", name: "Pro", priceMonthly: { PKR: 6000, USD: 20 },
-          included: ["Desktop app + cloud, both active", "Two-way sync (offline + cloud)", "Multi-device mobile selling", "Mobile PDF invoice sharing", "Upload old bill pictures (AI reads them)", "Payment-proof attachments", "Automatic daily backup saved on your PC", "Cloud backups kept 1 week"],
-          excluded: [] },
-      ],
-      planSpecs: {
-        basic: { seats: "1 user", storage: "5 GB", backup: "Manual backup" },
-        max: { seats: "3 users", storage: "20 GB", backup: "Daily + cloud 1mo" },
-        pro: { seats: "10 users", storage: "100 GB", backup: "Daily + cloud 1wk" },
-      },
+      // Plans are loaded from the DB-backed Plans manager (super-admin/plans).
+      plans: [],
     };
   },
   computed: {
@@ -143,7 +127,31 @@ export default {
       return this.fmtMoney(this.selectedMonthly * months);
     },
   },
+  mounted() { this.loadPlans(); },
   methods: {
+    // Load the DB-backed plans and shape them for the cards (price per currency + spec chips).
+    loadPlans() {
+      axios.get("super-admin/plans").then(({ data }) => {
+        const backup = {};
+        (data.backup_modes || []).forEach((b) => { backup[b.value] = b.label; });
+        const shortBackup = (mode) => (backup[mode] || mode || "")
+          .replace("Manual local backups only", "Manual backup")
+          .replace("Daily local backup + cloud", "Daily + cloud");
+        this.plans = (data.plans || []).map((p) => ({
+          key: p.key,
+          name: p.name,
+          priceMonthly: { PKR: p.price_monthly || 0, USD: p.price_monthly_usd || 0 },
+          included: p.included || [],
+          excluded: p.excluded || [],
+          is_popular: !!p.is_popular,
+          specs: {
+            seats: (p.seat_limit || 1) + " user" + ((p.seat_limit || 1) > 1 ? "s" : ""),
+            storage: (p.storage_gb || 0) + " GB",
+            backup: shortBackup(p.backup_mode),
+          },
+        }));
+      }).catch(() => {});
+    },
     fmtDate(d) { return d ? String(d).slice(0, 10) : ""; },
     // Format an amount in the shop's currency ($ before, PKR label before).
     fmtMoney(amount) {

@@ -422,7 +422,7 @@
             <div class="cw-plans">
               <div v-for="p in plans" :key="p.key" class="cw-plan"
                    :class="{ selected: selectedPlan===p.key }" @click="selectPlan(p.key)">
-                <div v-if="p.key==='max'" class="cw-ribbon">Popular</div>
+                <div v-if="p.is_popular" class="cw-ribbon">Popular</div>
                 <div class="cw-plan-head">
                   <span class="cw-radio"><i v-if="selectedPlan===p.key" class="i-Yes"></i></span>
                   <div>
@@ -834,23 +834,8 @@ export default {
       selectedPlan: "max",
       isTrial: false,
       onedriveFolder: "",
-      // Plan cards (display mirror of config/plans.php; the backend maps the chosen key to features).
+      // Plan cards loaded from the DB-backed Plans manager (super-admin/plans).
       plans: [
-        { key: "basic", name: "Basic", price: "Free",
-          tagline: "Offline desktop POS, core features, manual local backups.",
-          included: ["Full offline POS (desktop .exe)", "All core POS features", "Version update on request", "Local backups — manual only"],
-          excluded: ["Automatic daily backup", "Cloud backups", "Mobile selling", "AI features"],
-          backup: "Local backups — manual only (no cloud)" },
-        { key: "max", name: "Max", price: "Popular",
-          tagline: "Mobile selling, product photos, daily PC backup + 1 month of cloud backups.",
-          included: ["Always on the latest version", "Mobile selling — 1 salesperson", "Mobile product create / update + photos", "Mobile invoice sharing (text)", "Automatic daily backup saved on your PC", "Cloud backups kept 1 month"],
-          excluded: ["AI features"],
-          backup: "Daily backup on your PC  +  cloud backups kept 1 month" },
-        { key: "pro", name: "Pro", price: "All features",
-          tagline: "Everything, plus AI bill reading, two-way sync, daily PC backup + cloud backups.",
-          included: ["Desktop app + cloud, both active", "Two-way sync (offline + cloud)", "Multi-device mobile selling", "Mobile PDF invoice sharing", "Upload old bill pictures (AI reads them)", "Payment-proof attachments", "Automatic daily backup saved on your PC", "Cloud backups kept 1 week"],
-          excluded: [],
-          backup: "Daily backup on your PC  +  cloud backups kept 1 week" },
       ],
       columns: [
         { label: "Id", field: "id" },
@@ -930,7 +915,7 @@ export default {
     },
     // The plan card object currently chosen in the wizard (defaults to the first).
     selectedPlanObj() {
-      return this.plans.find(p => p.key === this.selectedPlan) || this.plans[0];
+      return this.plans.find(p => p.key === this.selectedPlan) || this.plans[0] || {};
     },
     fullLabel() {
       return { ready: "Ready", building: "Building…", error: "Failed", windows_only: "Build on Windows", not_built: "Not built" }[this.full.state] || "";
@@ -1243,6 +1228,30 @@ export default {
         if (data.platform_domain) this.platformDomain = data.platform_domain;
         this.isLoading = false;
       }).catch(() => { this.isLoading = false; });
+    },
+    // Load the DB-backed plans for the Create-Site wizard (step 2).
+    loadPlans() {
+      axios.get("super-admin/plans").then(({ data }) => {
+        this.plans = (data.plans || []).map((p) => ({
+          key: p.key,
+          name: p.name,
+          price: p.price_label || (p.price_monthly ? ("PKR " + Number(p.price_monthly).toLocaleString() + "/mo") : "Free"),
+          tagline: p.tagline || "",
+          included: p.included || [],
+          excluded: p.excluded || [],
+          backup: this.backupSentence(p),
+          is_popular: !!p.is_popular,
+        }));
+        const pop = this.plans.find((x) => x.is_popular);
+        this.selectedPlan = (pop && pop.key) || (this.plans[0] && this.plans[0].key) || "basic";
+      }).catch(() => {});
+    },
+    backupSentence(p) {
+      if (p.backup_mode === "local_manual") return "Local backups — manual only (no cloud)";
+      const days = p.cloud_retention_days;
+      let kept = "";
+      if (days) kept = days >= 30 ? " kept " + Math.round(days / 30) + " month" + (days >= 60 ? "s" : "") : " kept " + days + " days";
+      return "Daily backup on your PC  +  cloud backups" + kept;
     },
     openCreate() {
       this.form = { company_name: "", owner_email: "", owner_firstname: "", owner_lastname: "", owner_password: "", domain: "", company_phone: "" };
@@ -1650,6 +1659,7 @@ export default {
   },
   mounted() {
     this.getCompanies();
+    this.loadPlans();
     // reflect whether the browser can install the PWA on THIS device (for the "Install now" button)
     this.pwaInstallable = !!window.__deferredInstallPrompt;
     this._onInstallable = () => { this.pwaInstallable = true; };
