@@ -627,4 +627,12 @@ export default {
 .cd-danger-row:first-of-type { border-top:0; }
 
 @media (max-width:1000px){ .cd-metrics { grid-template-columns:repeat(2,1fr); } .cd-grid3,.cd-grid2 { grid-template-columns:1fr; } }
+@media (max-width:760px){
+  .cd-head { flex-wrap:wrap; gap:12px; }
+  .cd-head-actions { margin-left:0; }
+  .cd-tabs { overflow-x:auto; flex-wrap:nowrap; -webkit-overflow-scrolling:touch; }
+  .cd-tab { flex:0 0 auto; padding:11px 14px; }
+  .cd-card table { display:block; overflow-x:auto; white-space:nowrap; }
+  .cd-setrow { flex-wrap:wrap; }
+}
 </style>

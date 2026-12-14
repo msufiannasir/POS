@@ -213,6 +213,11 @@ export default {
    covers the menu. */
 .has-imp-bar .main-header { top: 34px !important; }
 .has-imp-bar .main-content-wrap { margin-top: 114px !important; }
+/* On small screens the banner wraps to two lines (~58px), so drop the header further. */
+@media (max-width: 700px) {
+  .has-imp-bar .main-header { top: 60px !important; }
+  .has-imp-bar .main-content-wrap { margin-top: 140px !important; }
+}
 
 /* ---- Horizontal top menu mode ----
    The main navigation now lives in the top header (TopMenu.vue). Hide the old

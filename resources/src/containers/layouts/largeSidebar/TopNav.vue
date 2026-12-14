@@ -26,7 +26,9 @@
 
     <div class="logo">
        <router-link to="/app/dashboard">
-        <img :src="'/images/'+currentUser.logo" alt width="60" height="60">
+        <span class="tn-logo-tile">
+          <img :src="(currentUser.logo && currentUser.logo !== 'logo-default.png') ? '/images/'+currentUser.logo : '/images/techsols-pos-logo-trans.png'" alt="logo">
+        </span>
        </router-link>
     </div>
 
@@ -836,5 +838,26 @@ export default {
   /* icon-only connectivity badge on small screens */
   .net-badge .net-badge-text { display: none; }
   .net-badge { padding: 0 9px; margin-right: 6px; }
+}
+
+/* Header logo on a clean white tile (fits the shop logo or the Techsols default). Overrides the
+   theme's forced 60x60 square so the wide logo isn't squished. */
+.main-header .logo { width: auto !important; }
+.main-header .logo .tn-logo-tile {
+  display: inline-flex; align-items: center; justify-content: center;
+  background: #fff; border-radius: 10px; padding: 5px 10px; box-shadow: 0 1px 3px rgba(16,24,40,.08);
+}
+.main-header .logo .tn-logo-tile img {
+  width: auto !important; height: auto !important; max-height: 40px; max-width: 150px; display: block;
+}
+/* Mobile: much smaller logo tile so the cramped header row (logo + menu + icons + POS + avatar)
+   fits without overflowing/overlapping. */
+@media (max-width: 700px) {
+  .main-header .logo { width: auto !important; margin-right: 2px; padding: 0 !important; }
+  .main-header .logo .tn-logo-tile { padding: 3px 5px; box-shadow: none; }
+  .main-header .logo .tn-logo-tile img { max-height: 24px; max-width: 72px; }
+}
+@media (max-width: 420px) {
+  .main-header .logo .tn-logo-tile img { max-height: 22px; max-width: 62px; }
 }
 </style>

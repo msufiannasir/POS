@@ -214,4 +214,11 @@ export default {
 .sp-empty { text-align:center; color:#9aa3b2; padding:30px; }
 
 @media (max-width:1100px){ .sp-stats { grid-template-columns:repeat(2,1fr); } }
+@media (max-width:760px){
+  .sp-header { flex-direction:column; align-items:stretch; }
+  .sp-search { min-width:0; }
+  .sp-panel { overflow-x:auto; }
+  .sp-table { min-width:640px; }
+  .sp-actions { white-space:nowrap; }
+}
 </style>

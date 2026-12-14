@@ -1871,6 +1871,21 @@ export default {
 .cw-nav-spacer { flex:1 1 auto; }
 
 @media (max-width: 680px){ .cw-plans { grid-template-columns:1fr; } }
+
+/* ===== Customer Management: responsive (phones/tablets) ===== */
+@media (max-width: 760px) {
+  .ss-toolbar { flex-direction:column; align-items:stretch; gap:10px; }
+  .ss-toolbar-left { flex-wrap:wrap; gap:8px; }
+  .ss-search { flex:1 1 100%; }
+  .ss-search-input { width:100% !important; max-width:none; }
+  .ss-count-pill { flex-basis:100%; }
+  .ss-toolbar-right { justify-content:flex-start; flex-wrap:wrap; gap:6px; }
+  /* let the table scroll sideways but tighten cells so more fits */
+  .ss-tbl thead th, .ss-tbl tbody td { padding:11px 8px; font-size:13px; }
+  .ss-usage-main { font-size:13px; }
+  .ss-usage-sub { font-size:11px; }
+  .ss-th-usage { width:auto; }
+}
 </style>
 
 <!-- NON-scoped: a b-modal renders at <body>, outside this component's scoped DOM, so its
