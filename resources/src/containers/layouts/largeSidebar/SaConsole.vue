@@ -24,21 +24,6 @@
       </nav>
 
       <div class="sac-foot">
-        <b-dropdown dropup block variant="dark" class="sac-site" toggle-class="sac-site-toggle" menu-class="sac-site-menu" no-caret @show="loadSaCompanies">
-          <template #button-content>
-            <i class="i-Building mr-1"></i>
-            <span class="sac-site-label">{{ viewingName || 'All Sites' }}</span>
-          </template>
-          <b-dropdown-header>View a site's data (you stay Super Admin)</b-dropdown-header>
-          <b-dropdown-item @click="selectAllCompanies"><i class="i-Globe mr-1"></i> <strong>All Sites</strong></b-dropdown-item>
-          <b-dropdown-divider></b-dropdown-divider>
-          <b-dropdown-item v-for="c in saCompanies" :key="c.id" @click="selectCompany(c)">
-            <strong>{{ c.name }}</strong>
-            <span class="text-muted" style="font-size:11px"> — {{ c.products_count }}p · {{ c.sales_count }}s</span>
-          </b-dropdown-item>
-          <b-dropdown-item v-if="!saCompanies.length" disabled>No sites</b-dropdown-item>
-        </b-dropdown>
-
         <div class="sac-user">
           <span class="sac-ava">{{ initials }}</span>
           <div class="sac-user-txt">
@@ -60,7 +45,6 @@
         <div class="sac-topbar-title">Customer Management</div>
         <div class="sac-topbar-right">
           <span v-if="viewingName" class="sac-viewing">Viewing: <strong>{{ viewingName }}</strong></span>
-          <a href="/app/dashboard" class="sac-back"><i class="i-Arrow-Left"></i> Back to POS</a>
         </div>
       </div>
       <div class="sac-content">
