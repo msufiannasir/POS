@@ -26,7 +26,7 @@
 
     <div class="logo">
        <router-link to="/app/dashboard">
-        <img :src="'/images/'+currentUser.logo" alt width="60" height="60">
+        <img src="/images/techsols-pos-logo-trans.png" alt="Techsols POS" style="height:44px;width:auto;max-width:170px;">
        </router-link>
     </div>
 

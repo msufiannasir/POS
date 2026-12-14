@@ -2,12 +2,9 @@
   <div class="sac" :class="{ 'sac--open': mobileOpen }">
     <!-- Dark left sidebar -->
     <aside class="sac-side">
-      <div class="sac-brand">
-        <img :src="logoSrc" class="sac-logo" alt="logo"/>
-        <div class="sac-brand-txt">
-          <div class="sac-brand-name">Techsols POS</div>
-          <div class="sac-brand-sub">Super Admin</div>
-        </div>
+      <div class="sac-brand sac-brand--logo">
+        <img src="/images/techsols-pos-logo.png" class="sac-brandimg" alt="Techsols POS"/>
+        <div class="sac-brand-sub">Super Admin</div>
       </div>
 
       <nav class="sac-nav">
@@ -111,6 +108,8 @@ export default {
   border-right: 1px solid #171b24;
 }
 .sac-brand { display: flex; align-items: center; gap: 11px; padding: 20px 20px 16px; }
+.sac-brand--logo { flex-direction: column; align-items: flex-start; gap: 6px; }
+.sac-brandimg { width: 100%; max-width: 200px; height: auto; display: block; }
 .sac-logo { width: 38px; height: 38px; border-radius: 9px; object-fit: contain; background: #fff; padding: 2px; }
 .sac-brand-name { font-weight: 700; color: #fff; font-size: 15px; line-height: 1.1; }
 .sac-brand-sub { font-size: 11px; color: #7b8498; letter-spacing: .04em; text-transform: uppercase; }
