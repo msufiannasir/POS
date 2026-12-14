@@ -38,7 +38,11 @@
     <!-- Main area -->
     <div class="sac-main">
       <div class="sac-topbar">
-        <button class="sac-burger" @click="mobileOpen = !mobileOpen"><i class="i-Menu"></i></button>
+        <button class="sac-burger" @click="mobileOpen = !mobileOpen" aria-label="Open menu">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <line x1="3" y1="7" x2="21" y2="7"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="17" x2="21" y2="17"/>
+          </svg>
+        </button>
         <div class="sac-topbar-title">Customer Management</div>
         <div class="sac-topbar-right">
           <span v-if="viewingName" class="sac-viewing">Viewing: <strong>{{ viewingName }}</strong></span>
@@ -151,7 +155,8 @@ export default {
 .sac-viewing { font-size: 12px; color: #8a94a6; }
 .sac-back { font-size: 13px; font-weight: 600; color: #2f6bff; text-decoration: none; display: inline-flex; align-items: center; gap: 5px; }
 .sac-back:hover { color: #1f52e0; }
-.sac-burger { display: none; border: 0; background: transparent; font-size: 20px; color: #475467; }
+.sac-burger { display: none; align-items: center; justify-content: center; border: 0; background: transparent; color: #475467; cursor: pointer; padding: 4px; margin-left: -4px; }
+.sac-burger:hover { color: #1f2733; }
 .sac-content { padding: 26px; flex: 1 1 auto; }
 /* The console provides the page chrome; hide the in-page breadcrumb to avoid duplication. */
 .sac-content .breadcrumb, .sac-content .main-breadcrumb { display: none !important; }
