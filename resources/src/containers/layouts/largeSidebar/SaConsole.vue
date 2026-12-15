@@ -15,7 +15,6 @@
         <router-link class="sac-link" to="/app/super-admin/admins"><i class="i-Administrator"></i><span>Admin Management</span></router-link>
 
         <div class="sac-group">Configuration</div>
-        <router-link class="sac-link" to="/app/super-admin/feature-control"><i class="i-Gears"></i><span>Feature Control</span></router-link>
         <router-link class="sac-link" to="/app/super-admin/branding"><i class="i-Photo-2"></i><span>Branding</span></router-link>
         <router-link class="sac-link" to="/app/super-admin/software-updates"><i class="i-Download"></i><span>Software Updates</span></router-link>
       </nav>

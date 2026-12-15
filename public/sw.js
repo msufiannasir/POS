@@ -10,7 +10,7 @@
 //
 // Bump CACHE to invalidate everything on the next deploy.
 
-const CACHE = "elitepos-shell-3b667a3e1c16099f";
+const CACHE = "elitepos-shell-6c249c5218650a6d";
 const ASSET_RE = /\.(?:js|css|woff2?|ttf|eot|png|jpg|jpeg|gif|svg|webp|ico)$/i;
 
 // Cache-match options used for EVERY lookup.
