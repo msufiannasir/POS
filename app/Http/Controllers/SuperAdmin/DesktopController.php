@@ -150,6 +150,9 @@ class DesktopController extends Controller
                 'file'      => basename($dest),
                 'size'      => filesize($dest),
                 'size_mb'   => round(filesize($dest) / 1048576, 2),
+                // Record the digest so a locally-recovered artefact is also verifiable on download,
+                // exactly like one published through site:publish-installer.
+                'sha256'    => strtolower(hash_file('sha256', $dest)),
                 'at'        => now()->toIso8601String(),
                 'recovered' => true,
             ]);
@@ -176,6 +179,22 @@ class DesktopController extends Controller
         return null;
     }
 
+    /**
+     * Stream a slot's ready artefact with integrity headers. response()->download() already sets
+     * Content-Length (so a browser can tell a truncated download from a complete one); we add the
+     * published SHA-256 as X-Installer-SHA256 so support / the shopkeeper can verify the file is
+     * byte-for-byte the build. The digest comes from status.json (null-safe for older artefacts).
+     */
+    private function downloadArtefact(array $slot, string $path, string $missing)
+    {
+        $st = $this->readStatus($slot);
+        $headers = ['Content-Type' => 'application/octet-stream'];
+        if (!empty($st['sha256'])) {
+            $headers['X-Installer-SHA256'] = $st['sha256'];
+        }
+        return response()->download($path, basename($path), $headers);
+    }
+
     private function linkResponse(array $slot, string $downloadRoute, array $routeParams, string $noun)
     {
         $this->reconcile($slot);
@@ -196,6 +215,11 @@ class DesktopController extends Controller
 
         $url = URL::temporarySignedRoute($downloadRoute, now()->addMinutes(30), $routeParams, false);
 
+        // Surface the published size + SHA-256 so the panel can show them and a shopkeeper can
+        // confirm their downloaded file is byte-for-byte the one we built (guards against a
+        // truncated browser download). sha256 is null for artefacts published before this existed.
+        $st = $this->readStatus($slot);
+
         return response()->json([
             'ready'    => true,
             'state'    => 'ready',
@@ -203,6 +227,7 @@ class DesktopController extends Controller
             'filename' => basename($path),
             'size'     => filesize($path),
             'size_mb'  => round(filesize($path) / 1048576, 2),
+            'sha256'   => $st['sha256'] ?? null,
         ]);
     }
 
@@ -250,11 +275,12 @@ class DesktopController extends Controller
     /** GET desktop/download/{company} — PUBLIC but signature-gated; streams the data pack. */
     public function download(Request $request, $company)
     {
-        $path = $this->artefactPath($this->siteSlot((int) $company));
+        $slot = $this->siteSlot((int) $company);
+        $path = $this->artefactPath($slot);
         if (!$path) {
             abort(404, 'Data pack not available.');
         }
-        return response()->download($path, basename($path), ['Content-Type' => 'application/octet-stream']);
+        return $this->downloadArtefact($slot, $path, 'Data pack not available.');
     }
 
     // ---- shared Engine endpoints -----------------------------------------------------------
@@ -299,11 +325,12 @@ class DesktopController extends Controller
     /** GET desktop/download/engine — PUBLIC but signature-gated; streams the engine installer. */
     public function downloadEngine(Request $request)
     {
-        $path = $this->artefactPath($this->engineSlot());
+        $slot = $this->engineSlot();
+        $path = $this->artefactPath($slot);
         if (!$path) {
             abort(404, 'Engine installer not available.');
         }
-        return response()->download($path, basename($path), ['Content-Type' => 'application/octet-stream']);
+        return $this->downloadArtefact($slot, $path, 'Engine installer not available.');
     }
 
     // ---- SINGLE-FILE (full) installer endpoints — one download per site --------------------
@@ -371,10 +398,11 @@ class DesktopController extends Controller
     /** GET desktop/download/full/{company} — PUBLIC but signature-gated; streams the installer. */
     public function downloadFull(Request $request, $company)
     {
-        $path = $this->artefactPath($this->fullSlot((int) $company));
+        $slot = $this->fullSlot((int) $company);
+        $path = $this->artefactPath($slot);
         if (!$path) {
             abort(404, 'Installer not available.');
         }
-        return response()->download($path, basename($path), ['Content-Type' => 'application/octet-stream']);
+        return $this->downloadArtefact($slot, $path, 'Installer not available.');
     }
 }

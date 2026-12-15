@@ -239,12 +239,23 @@ Step "6.5/7 Verify the assembled bundle is complete (fail loudly before compilin
 # BUILD box, not by the shopkeeper. (This is the "no smoke test" gap addressed.)
 $required = @(
   "$Dist\ElitePOS.exe", "$Dist\php\php.exe",
+  # php-cgi.exe is the binary Mongoose (PHPDesktop's web server) actually runs for EVERY page —
+  # php.exe is only the CLI launch.bat uses for artisan. Without php-cgi.exe the DB seeds fine but
+  # the browser gets Mongoose's "Not Found" on / (PHP never executes). It is the single file whose
+  # absence produces exactly that symptom, so it MUST be verified even though the template ships it.
+  "$Dist\php\php-cgi.exe",
   "$Dist\mariadb\bin\mariadb.exe", "$Dist\mariadb\bin\mysqld.exe",
   "$Dist\www\public\index.php", "$Dist\www\vendor\autoload.php",
   "$Dist\www\.env", "$Dist\settings.json", "$Dist\launch.bat", "$Dist\launch.vbs"
 )
 $missing = $required | Where-Object { -not (Test-Path $_) }
 if ($missing.Count -gt 0) { throw ("Bundle incomplete - missing:`n  " + ($missing -join "`n  ")) }
+# The web server points cgi_interpreter at php/php-cgi.exe and serves www_directory — if either the
+# baked settings.json lost that line or www_directory doesn't resolve to the tree we built, every
+# page 404s. Cheap to assert here so a mis-baked settings.json is caught on the build box.
+$sjCheck = Get-Content "$Dist\settings.json" -Raw
+if ($sjCheck -notmatch 'php/php-cgi\.exe') { throw "settings.json lost its cgi_interpreter (php/php-cgi.exe) - every page would 404" }
+if ($sjCheck -notmatch '"www_directory"\s*:\s*"www/public"') { throw "settings.json www_directory is not www/public - Mongoose would not find index.php" }
 if (-not (Test-Path "$Dist\mariadb\data-seed")) { throw "Bundle incomplete - seeded DB folder (mariadb\data-seed) missing" }
 $envCheck = Get-Content "$Dist\www\.env" -Raw
 if ($envCheck -notmatch '(?m)^APP_KEY=base64:.+$') { throw "Bundle .env has no valid APP_KEY - the app would 500 on every request" }

@@ -16,34 +16,77 @@ REM --- kill any orphaned bundled mysqld from a previous unclean exit (never XAM
 powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='mysqld.exe'\" | Where-Object { $_.ExecutablePath -like '*ElitePOS*mariadb*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }" >nul 2>&1
 
 REM ============================================================================
+REM SELF-HEAL: never open the app with a missing document root. If a PREVIOUS code-update
+REM swap was interrupted (power loss, a cross-volume move that failed, an AV lock) www can be
+REM gone while the prior tree survives as www.bak. Restoring it here guarantees Mongoose always
+REM has a www\public to serve — so the "Not Found" dead-end can never persist across launches.
+REM ============================================================================
+if not exist "%BASE%www\public\index.php" if exist "%BASE%www.bak\public\index.php" (
+  echo Repairing application files . . .
+  if exist "%BASE%www" rmdir /S /Q "%BASE%www"
+  ren "%BASE%www.bak" "www"
+)
+
+REM ============================================================================
 REM CODE UPDATE APPLY (code swap + forward migrations; old www RETAINED as www.bak).
 REM Runs BEFORE the app window opens so the live www is never swapped mid-request.
-REM code:update staged a COMPLETE www tree + update.flag; here we carry the install-
-REM specific dirs into it (so it's runnable) then swap by directory rename. Pending DB
-REM migrations run below once MariaDB is up (forward-only; journal-rollback is Milestone 2).
+REM code:update staged a COMPLETE www tree + update.flag; here we carry the install-specific
+REM dirs into it (so it's runnable), stage the result ON THE INSTALL VOLUME, VERIFY it, then
+REM swap by same-volume rename with rollback. The old `ren`+`move` pair had no verify and no
+REM rollback: if `move` failed (notably a directory move across drives, e.g. OneDrive/profile-
+REM redirected %APPDATA%) www was left MISSING and the flag was cleared, so every later launch
+REM served Mongoose "Not Found" forever. This version can only ever leave a WORKING www behind.
+REM Pending DB migrations run below once MariaDB is up (forward-only; journal-rollback is M2).
 REM ============================================================================
-if exist "%APPDIR%\update-staging\update.flag" if exist "%APPDIR%\update-staging\www\artisan" (
-  echo Applying code update . . . please wait, do not close.
-  REM carry install-specific dirs into the staged tree (excluded from the package)
-  if exist "%BASE%www\.env" copy /Y "%BASE%www\.env" "%APPDIR%\update-staging\www\.env" >nul
-  robocopy "%BASE%www\storage" "%APPDIR%\update-staging\www\storage" /E /NFL /NDL /NJH /NJS /NP >nul
-  robocopy "%BASE%www\vendor"  "%APPDIR%\update-staging\www\vendor"  /E /NFL /NDL /NJH /NJS /NP >nul
-  REM swap: keep the old tree as www.bak (M1 retention), move the new tree into place
-  if exist "%BASE%www.bak" rmdir /S /Q "%BASE%www.bak"
-  ren "%BASE%www" "www.bak"
-  move "%APPDIR%\update-staging\www" "%BASE%www" >nul
-  REM the package EXCLUDES bootstrap\cache (never ship a stale manifest) so the new tree
-  REM has none; recreate it and regenerate the discovered-packages manifest, otherwise the
-  REM framework service providers (view, etc.) never register and every request 500s.
-  if not exist "%BASE%www\bootstrap\cache" mkdir "%BASE%www\bootstrap\cache"
-  pushd "%BASE%www" & "%BASE%php\php.exe" artisan package:discover >nul 2>&1 & "%BASE%php\php.exe" artisan config:clear >nul 2>&1 & popd
-  del "%APPDIR%\update-staging\update.flag" >nul 2>&1
-  REM An OTA code update may add new tables/columns (e.g. the stock-sync ledger). Mark that the
-  REM DB needs migrating; it runs below once MariaDB is up — so the shop gets schema changes with
-  REM NO reinstall. (migrate only runs PENDING migrations, so it is safe/idempotent.)
-  type nul > "%APPDIR%\needs-migrate.flag"
-  echo Update applied. Previous version kept at www.bak
+set "STG=%APPDIR%\update-staging"
+if not exist "%STG%\update.flag" goto :update_done
+if not exist "%STG%\www\artisan" goto :update_done
+echo Applying code update . . . please wait, do not close.
+REM carry install-specific dirs into the staged tree (excluded from the package)
+if exist "%BASE%www\.env" copy /Y "%BASE%www\.env" "%STG%\www\.env" >nul
+robocopy "%BASE%www\storage" "%STG%\www\storage" /E /NFL /NDL /NJH /NJS /NP >nul
+robocopy "%BASE%www\vendor"  "%STG%\www\vendor"  /E /NFL /NDL /NJH /NJS /NP >nul
+REM Materialise the new tree ON THE INSTALL VOLUME first. robocopy /MOVE copies-then-deletes, so
+REM it works even when update-staging is on a different drive than the install (a bare `move` of a
+REM directory silently fails across drives). Fresh www.new each time so a stale partial can't leak.
+if exist "%BASE%www.new" rmdir /S /Q "%BASE%www.new"
+robocopy "%STG%\www" "%BASE%www.new" /E /MOVE /NFL /NDL /NJH /NJS /NP >nul
+REM robocopy exit >=8 is a real copy failure; also require the entrypoint + artisan actually
+REM landed. If staging is incomplete, abort WITHOUT touching the live www (keep the flag, retry).
+if %ERRORLEVEL% GEQ 8 goto :update_fail
+if not exist "%BASE%www.new\public\index.php" goto :update_fail
+if not exist "%BASE%www.new\artisan" goto :update_fail
+REM Swap on the SAME volume (fast, reliable renames). Old tree kept as www.bak (M1 retention).
+if exist "%BASE%www.bak" rmdir /S /Q "%BASE%www.bak"
+ren "%BASE%www" "www.bak"
+ren "%BASE%www.new" "www"
+REM If the final rename somehow didn't take, roll straight back to the retained tree and retry.
+if not exist "%BASE%www\public\index.php" (
+  if exist "%BASE%www" rmdir /S /Q "%BASE%www"
+  if exist "%BASE%www.bak\public\index.php" ren "%BASE%www.bak" "www"
+  goto :update_fail
 )
+REM the package EXCLUDES bootstrap\cache (never ship a stale manifest) so the new tree
+REM has none; recreate it and regenerate the discovered-packages manifest, otherwise the
+REM framework service providers (view, etc.) never register and every request 500s.
+if not exist "%BASE%www\bootstrap\cache" mkdir "%BASE%www\bootstrap\cache"
+pushd "%BASE%www" & "%BASE%php\php.exe" artisan package:discover >nul 2>&1 & "%BASE%php\php.exe" artisan config:clear >nul 2>&1 & popd
+del "%STG%\update.flag" >nul 2>&1
+REM An OTA code update may add new tables/columns (e.g. the stock-sync ledger). Mark that the
+REM DB needs migrating; it runs below once MariaDB is up — so the shop gets schema changes with
+REM NO reinstall. (migrate only runs PENDING migrations, so it is safe/idempotent.)
+type nul > "%APPDIR%\needs-migrate.flag"
+echo Update applied. Previous version kept at www.bak
+goto :update_done
+
+:update_fail
+REM The update could not be applied safely this launch. The live www is untouched (or was rolled
+REM back), and update.flag is KEPT so the swap is retried next launch instead of being lost. Clear
+REM only the partial staging so a half-copied www.new can't be mistaken for the real tree.
+if exist "%BASE%www.new" rmdir /S /Q "%BASE%www.new"
+echo Update deferred - keeping the current working version; will retry on next launch.
+
+:update_done
 
 REM --- first run: copy the pre-seeded database to a writable location ---
 if not exist "%DATADIR%" (

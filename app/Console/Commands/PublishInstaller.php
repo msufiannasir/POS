@@ -183,10 +183,38 @@ class PublishInstaller extends Command
     {
         $remoteDir = "{$this->remoteApp}/storage/app/desktop/full/{$id}";
         $exeName = basename($exe);
+        $remoteRel = "storage/app/desktop/full/{$id}/{$exeName}.part";
+
+        // Hash the EXACT bytes we built. After upload the server re-hashes what it RECEIVED and we
+        // refuse to publish unless both the SHA-256 and the byte count match — so a truncated or
+        // corrupted transfer (interrupted scp, a disk-full server) can never become a "ready"
+        // download. The digest is also recorded in status.json so the panel / shopkeeper can verify
+        // the file they downloaded is byte-for-byte the one we built.
+        $this->info('Hashing the installer (SHA-256)…');
+        $sha = strtolower(hash_file('sha256', $exe));
 
         $this->info("Uploading " . round($bytes / 1048576, 1) . " MB to the live server…");
         $this->ssh("mkdir -p {$remoteDir}");
         $this->scpUp($exe, "{$remoteDir}/{$exeName}.part");
+
+        // Verify the uploaded bytes ON THE SERVER before anything is served. sha256sum + wc are
+        // coreutils (always present on the Linux host) so this needs no extra tooling and no shell
+        // quoting (the path is slug-sanitised, no spaces). A mismatch throws and LEAVES the .part in
+        // place (never renamed into the served name), so the old working download is untouched.
+        $this->info('Verifying the upload on the server…');
+        $remote = $this->sshCapture("cd {$this->remoteApp} && sha256sum {$remoteRel} | cut -d' ' -f1 && wc -c < {$remoteRel}");
+        $lines = array_values(array_filter(array_map('trim', explode("\n", $remote)), fn ($l) => $l !== ''));
+        $remoteSha  = strtolower($lines[0] ?? '');
+        $remoteSize = (int) ($lines[1] ?? 0);
+        if ($remoteSha !== $sha || $remoteSize !== $bytes) {
+            throw new \RuntimeException(
+                "Upload integrity check FAILED — the server copy does not match the build:\n"
+                . "  local : {$bytes} bytes  sha256 {$sha}\n"
+                . "  server: {$remoteSize} bytes  sha256 {$remoteSha}\n"
+                . "The partial upload was left as {$exeName}.part and NOT published. Re-run to retry."
+            );
+        }
+        $this->info('  integrity OK — the server copy matches the build exactly.');
 
         // status.json marking the slot ready — written locally, uploaded, then renamed into place.
         $status = json_encode([
@@ -197,6 +225,7 @@ class PublishInstaller extends Command
             'file'    => $exeName,
             'size'    => $bytes,
             'size_mb' => round($bytes / 1048576, 2),
+            'sha256'  => $sha,
             'at'      => now()->toIso8601String(),
         ], JSON_PRETTY_PRINT);
         $tmp = storage_path("app/desktop/full/{$id}/status.publish.json");
