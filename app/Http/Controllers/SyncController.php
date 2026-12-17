@@ -109,6 +109,15 @@ class SyncController extends Controller
             // replace its rows — so re-enabling (removing a row) propagates too.
             'company_id'         => $cid,
             'company_features'   => \DB::table('company_features')->where('company_id', $cid)->get(['feature']),
+            // PLAN + LIMITS + SUBSCRIPTION: the shop's current plan, its user/storage limits and
+            // trial/renewal dates. Sent so a super-admin's plan upgrade/downgrade on the live site
+            // reaches the desktop — its seat + storage limits and the dashboard/expiry bar refresh
+            // on the next online sync (the features above already sync; this makes the LIMIT NUMBERS
+            // and subscription follow too, with no reinstall). Null-safe if a column is missing.
+            'company'            => \DB::table('companies')->where('id', $cid)->first([
+                'id', 'plan', 'seat_limit', 'storage_limit_mb', 'backup_mode',
+                'is_trial', 'trial_ends_at', 'subscription_ends_at',
+            ]),
             // USER CREDENTIALS: this company's users with their current password hash + active flag,
             // so a cloud-side password reset (super-admin or admin) propagates DOWN to the shop. The
             // desktop matches by email/username and updates ONLY the password/statut — it never

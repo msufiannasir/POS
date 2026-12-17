@@ -876,6 +876,11 @@ Route::middleware(['auth:api', 'super_admin'])->prefix('super-admin')->group(fun
     Route::get('backups/{id}/history',          'SuperAdmin\BackupController@history');
     Route::post('backups/{id}/run',             'SuperAdmin\BackupController@runNow');
     Route::post('backups/{id}/policy',          'SuperAdmin\BackupController@setPolicy');
+    // OneDrive backup (additive): connection status/credentials/disconnect + per-shop encrypted upload.
+    Route::get('onedrive/status',               'SuperAdmin\OneDriveAuthController@status');
+    Route::post('onedrive/credentials',         'SuperAdmin\OneDriveAuthController@saveCredentials');
+    Route::post('onedrive/disconnect',          'SuperAdmin\OneDriveAuthController@disconnect');
+    Route::post('backups/{id}/onedrive',        'SuperAdmin\BackupController@runOneDrive');
     Route::get('companies/{id}/users',       'SuperAdmin\CompanyController@users');
     // Password resets — super-admin can reset any company user's password, and change their own.
     Route::post('companies/{id}/users/{userId}/reset-password', 'SuperAdmin\CompanyController@resetUserPassword');

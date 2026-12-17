@@ -252,6 +252,17 @@ class UserController extends BaseController
                 }
             }
         } catch (\Throwable $e) { /* columns not migrated yet — leave status 'none' */ }
+        // Storage usage snapshot for the "storage almost full" banner (shop only; super-admin shows
+        // nothing). Null-safe + guarded so it never breaks auth before the storage migration ran.
+        $user['storage'] = null;
+        try {
+            if (!Auth::user()->is_super_admin) {
+                $c = isset($company) && $company ? $company : (Auth::user()->company_id ? \App\Models\Company::find(Auth::user()->company_id) : null);
+                if ($c) {
+                    $user['storage'] = \App\Support\StorageMeter::summary($c);
+                }
+            }
+        } catch (\Throwable $e) { /* storage columns not migrated yet — leave null */ }
         // Quick Sale keyboard shortcuts, resolved config -> company -> user.
         // Lets the SPA apply the right bindings on load with no extra request.
         $user['quick_sale_shortcuts'] = \App\Services\ShortcutService::resolve(Auth::user());
@@ -325,6 +336,25 @@ class UserController extends BaseController
     {
         $this->authorizeForUser($request->user('api'), 'create', User::class);
         $companyId = $request->user('api')->company_id;
+
+        // ---- Plan seat limit (hard block) ----------------------------------------------------
+        // A shop cannot have more users than its plan allows (Basic 1 / Max 3 / Pro 10 — read live
+        // from the plan, so it auto-follows an upgrade/downgrade). Grandfather-safe: a shop already
+        // over the limit keeps its users; this only blocks ADDING a new one. No limit for the
+        // platform super-admin (company_id null).
+        if ($companyId) {
+            $company = \App\Models\Company::withoutGlobalScopes()->find($companyId);
+            if ($company && !$company->canAddUser()) {
+                $limit = $company->seatLimit();
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Your ' . ucfirst($company->plan ?: 'basic') . ' plan allows '
+                        . $limit . ' user' . ($limit == 1 ? '' : 's')
+                        . '. Upgrade your plan to add more staff.',
+                ], 422);
+            }
+        }
+
         $this->validate($request, [
             'email' => ['required', 'email', Rule::unique('users', 'email')->where('company_id', $companyId)],
         ], [

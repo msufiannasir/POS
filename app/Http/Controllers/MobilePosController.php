@@ -583,9 +583,11 @@ class MobilePosController extends Controller
 
         // Optional product photo the phone took → decode + resize now; attached to the product after
         // store() succeeds (store() only reads a multipart file, the phone sends base64).
+        // STORAGE LIMIT: if the shop is out of storage, skip the photo (the product is still added) so
+        // a full shop can keep adding products by phone without the upload failing. Fail-open.
         $photoName = null;
         $rawImg = (string) $request->input('image', '');
-        if ($rawImg !== '') {
+        if ($rawImg !== '' && !\App\Support\StorageGuard::isFull($cid)) {
             try {
                 $bin = base64_decode(preg_replace('#^data:[^;]+;base64,#', '', $rawImg), true);
                 if ($bin && strlen($bin) > 50 && strlen($bin) < 12 * 1024 * 1024) {

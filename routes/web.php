@@ -47,6 +47,13 @@ Route::middleware(['auth:web'])
 Route::middleware(['auth:web'])
     ->get('/super-admin/impersonation-status', 'SuperAdmin\CompanyController@impersonationStatus');
 
+// OneDrive backup connect round-trip (browser redirect to Microsoft + callback). Runs on the WEB
+// pipeline so the OAuth `state` lives in the session cookie. Super-admin only.
+Route::middleware(['web', 'auth:web', 'super_admin'])->group(function () {
+    Route::get('/super-admin/onedrive/connect',  'SuperAdmin\OneDriveAuthController@connect');
+    Route::get('/super-admin/onedrive/callback', 'SuperAdmin\OneDriveAuthController@callback');
+});
+
 Route::get('password/find/{token}', 'PasswordResetController@find');
 
 

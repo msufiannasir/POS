@@ -463,6 +463,30 @@
               </small>
             </div>
 
+            <!-- Microsoft OneDrive (cloud via Graph API) — one Techsols account shared by all shops -->
+            <div class="cw-onedrive mt-3" style="border-top:1px solid #eef1f5;padding-top:14px">
+              <label class="mb-1"><strong>Microsoft OneDrive (cloud via Graph API)</strong></label>
+              <div v-if="od.connected" class="small mb-1" style="color:#17a673">
+                ● Connected<span v-if="od.account_email"> as {{ od.account_email }}</span> — encrypted backups upload to each shop's folder automatically.
+                <a href="#" @click.prevent="connectOneDrive">Reconnect</a>
+              </div>
+              <template v-else>
+                <small class="text-muted d-block mb-2">
+                  Connect a Microsoft 365 account so backups upload to OneDrive via the Graph API. Paste the app credentials
+                  from your Azure registration — this is a <strong>one-time, shared</strong> setup used by every shop.
+                </small>
+                <b-form-input class="mb-2" v-model="odForm.client_id" :placeholder="od.client_id_masked ? ('Client ID saved: ' + od.client_id_masked + ' — type to replace') : 'Application (client) ID'"/>
+                <b-form-input class="mb-2" v-model="odForm.tenant" placeholder="Directory (tenant) ID"/>
+                <b-form-input class="mb-2" type="password" v-model="odForm.client_secret" :placeholder="od.secret_set ? '•••••• saved — type to replace' : 'Client secret value'"/>
+                <div class="d-flex align-items-center" style="gap:8px">
+                  <b-button size="sm" variant="outline-secondary" :disabled="od.busy" @click="saveOneDriveCreds">Save credentials</b-button>
+                  <b-button size="sm" variant="primary" :disabled="od.busy || !od.configured" @click="connectOneDrive">Connect</b-button>
+                  <small v-if="!od.configured" class="text-muted">Save credentials first, then Connect.</small>
+                  <small v-else class="text-muted">Credentials saved — click Connect to sign in.</small>
+                </div>
+              </template>
+            </div>
+
             <div class="cw-summary">
               <div><span>Site</span><strong>{{ form.company_name || '—' }}</strong></div>
               <div><span>Plan</span><strong>{{ selectedPlanObj.name }}</strong></div>
@@ -834,6 +858,9 @@ export default {
       selectedPlan: "max",
       isTrial: false,
       onedriveFolder: "",
+      // Microsoft OneDrive (Graph API) — global connection status + credential inputs.
+      od: { configured: false, connected: false, account_email: null, client_id_masked: null, secret_set: false, tenant: "", busy: false },
+      odForm: { client_id: "", client_secret: "", tenant: "" },
       // Plan cards loaded from the DB-backed Plans manager (super-admin/plans).
       plans: [
       ],
@@ -1259,7 +1286,36 @@ export default {
       this.selectedPlan = "max";
       this.isTrial = false;
       this.onedriveFolder = "";
+      this.odForm = { client_id: "", client_secret: "", tenant: "" };
+      this.loadOneDriveStatus();
       this.$bvModal.show("createCompany");
+    },
+    // ---- Microsoft OneDrive (Graph API) ----
+    loadOneDriveStatus() {
+      axios.get("super-admin/onedrive/status").then(({ data }) => {
+        this.od = { ...this.od, ...data, busy: false };
+        if (data.tenant && !this.odForm.tenant) this.odForm.tenant = data.tenant;
+      }).catch(() => {});
+    },
+    saveOneDriveCreds() {
+      this.od.busy = true;
+      axios.post("super-admin/onedrive/credentials", {
+        client_id: (this.odForm.client_id || "").trim(),
+        client_secret: this.odForm.client_secret || "",
+        tenant: (this.odForm.tenant || "").trim(),
+      }).then(({ data }) => {
+        this.od = { ...this.od, ...data, busy: false };
+        this.odForm.client_secret = "";
+        this.makeToast(data.configured ? "success" : "warning",
+          data.configured ? "OneDrive credentials saved — click Connect to sign in." : "Saved. Enter both Client ID and Secret to finish.");
+      }).catch(e => { this.od.busy = false; this.makeToast("danger", this.apiError(e)); });
+    },
+    connectOneDrive() {
+      // One-time OAuth consent popup; OneDriveAuthController postMessages back on completion.
+      const w = 520, h = 660;
+      const left = window.screenX + (window.outerWidth - w) / 2;
+      const top = window.screenY + (window.outerHeight - h) / 2;
+      window.open("/super-admin/onedrive/connect", "onedrive_connect", `width=${w},height=${h},left=${left},top=${top}`);
     },
     // Wizard step 1 -> require the essentials before moving on to plan selection.
     wizardNext() {
@@ -1666,10 +1722,19 @@ export default {
     this._onInstalled = () => { this.pwaInstallable = false; };
     window.addEventListener("pwa-installable", this._onInstallable);
     window.addEventListener("pwa-installed", this._onInstalled);
+    // The OneDrive connect popup postMessages back when consent finishes — refresh status then.
+    this._onOneDrive = (ev) => {
+      if (ev && ev.data && ev.data.onedrive) {
+        this.loadOneDriveStatus();
+        this.makeToast(ev.data.ok ? "success" : "danger", ev.data.ok ? "OneDrive connected" : "OneDrive connection failed");
+      }
+    };
+    window.addEventListener("message", this._onOneDrive);
   },
   beforeDestroy() {
     window.removeEventListener("pwa-installable", this._onInstallable);
     window.removeEventListener("pwa-installed", this._onInstalled);
+    window.removeEventListener("message", this._onOneDrive);
     this.stopFullPoll();
   },
 };

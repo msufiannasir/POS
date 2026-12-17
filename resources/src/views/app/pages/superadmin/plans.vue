@@ -48,8 +48,20 @@
               @input="form.key = (form.key || '').toLowerCase().replace(/[^a-z0-9_-]/g,'')"/>
             <small class="text-muted">Lowercase, used in the database. Cannot change after create.</small>
           </b-col>
-          <b-col md="6" class="mb-2"><label>Price / month — PKR</label><b-form-input type="number" min="0" v-model.number="form.price_monthly"/></b-col>
-          <b-col md="6" class="mb-2"><label>Price / month — USD ($)</label><b-form-input type="number" min="0" v-model.number="form.price_monthly_usd"/></b-col>
+          <b-col md="4" class="mb-2"><label>Billing</label>
+            <b-form-select v-model="form.billing_period" :options="billingOptions"/>
+            <small class="text-muted">Yearly: type the per-year price — it auto-converts to a monthly rate.</small>
+          </b-col>
+          <b-col md="4" class="mb-2">
+            <label>{{ form.billing_period === 'yearly' ? 'Price / year — PKR' : 'Price / month — PKR' }}</label>
+            <b-form-input type="number" min="0" v-model.number="form.priceAmount"/>
+            <small v-if="form.billing_period === 'yearly'" class="text-muted">= PKR {{ monthlyEquivalent('pkr').toLocaleString() }} / month</small>
+          </b-col>
+          <b-col md="4" class="mb-2">
+            <label>{{ form.billing_period === 'yearly' ? 'Price / year — USD ($)' : 'Price / month — USD ($)' }}</label>
+            <b-form-input type="number" min="0" v-model.number="form.priceAmountUsd"/>
+            <small v-if="form.billing_period === 'yearly'" class="text-muted">= ${{ monthlyEquivalent('usd').toLocaleString() }} / month</small>
+          </b-col>
           <b-col md="4" class="mb-2"><label>Max users (seats)</label><b-form-input type="number" min="1" v-model.number="form.seat_limit"/></b-col>
           <b-col md="4" class="mb-2"><label>Storage (GB)</label><b-form-input type="number" min="1" v-model.number="form.storage_gb"/></b-col>
           <b-col md="4" class="mb-2"><label>Backup</label>
@@ -94,6 +106,10 @@ export default {
       plans: [],
       featureCatalog: [],
       backupModes: [],
+      billingOptions: [
+        { value: "monthly", text: "Monthly" },
+        { value: "yearly", text: "Yearly" },
+      ],
       form: this.blankForm(),
     };
   },
@@ -104,8 +120,15 @@ export default {
   methods: {
     blankForm() {
       return { id: null, key: "", name: "", tagline: "", price_label: "", price_monthly: 0, price_monthly_usd: 0,
+        billing_period: "monthly", priceAmount: 0, priceAmountUsd: 0,
         currency: "PKR", seat_limit: 1, storage_gb: 5, backup_mode: "local_manual", cloud_retention_days: null,
         all_features: false, features: [], included: [], excluded: [], is_popular: false };
+    },
+    // The per-month value we store (price_monthly is ALWAYS the normalized monthly rate, so MRR/ARR
+    // dashboards stay correct). Yearly input is divided by 12; monthly input is used as-is.
+    monthlyEquivalent(which) {
+      const amt = Number(which === "usd" ? this.form.priceAmountUsd : this.form.priceAmount) || 0;
+      return this.form.billing_period === "yearly" ? Math.round(amt / 12) : amt;
     },
     load() {
       this.isLoading = true;
@@ -128,8 +151,13 @@ export default {
     },
     openCreate() { this.form = this.blankForm(); this.$bvModal.show("planEdit"); },
     openEdit(p) {
+      const billing = p.billing_period === "yearly" ? "yearly" : "monthly";
+      const mult = billing === "yearly" ? 12 : 1;   // show the per-year amount when billed yearly
       this.form = {
         id: p.id, key: p.key, name: p.name, tagline: p.tagline || "", price_label: p.price_label || "",
+        billing_period: billing,
+        priceAmount: (p.price_monthly || 0) * mult,
+        priceAmountUsd: (p.price_monthly_usd || 0) * mult,
         price_monthly: p.price_monthly || 0, price_monthly_usd: p.price_monthly_usd || 0, currency: p.currency || "PKR",
         seat_limit: p.seat_limit || 1, storage_gb: p.storage_gb || 5, backup_mode: p.backup_mode || "local_manual",
         cloud_retention_days: p.cloud_retention_days, all_features: !!p.all_features,
@@ -141,7 +169,13 @@ export default {
     save() {
       if (this.saving || !this.form.name) return;
       this.saving = true;
-      const payload = { ...this.form };
+      // Normalize the entered price to a monthly rate (yearly ÷ 12) before saving, and record the
+      // billing period. price_monthly / price_monthly_usd always hold the per-month value.
+      const payload = { ...this.form,
+        price_monthly: this.monthlyEquivalent("pkr"),
+        price_monthly_usd: this.monthlyEquivalent("usd"),
+        billing_period: this.form.billing_period === "yearly" ? "yearly" : "monthly",
+      };
       const req = this.form.id
         ? axios.put(`super-admin/plans/${this.form.id}`, payload)
         : axios.post("super-admin/plans", payload);

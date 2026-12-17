@@ -255,6 +255,16 @@ class ProductsController extends BaseController
                 ], 422);
             }
 
+            // STORAGE LIMIT: block adding a product WITH a photo when the shop is out of storage (the
+            // product row is tiny; the image is what fills space). Fail-open — only blocks on a real
+            // over-limit measurement; the item can still be added without a photo.
+            if ($request->hasFile('image') && \App\Support\StorageGuard::isFull($writeCompanyId)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => \App\Support\StorageGuard::message($writeCompanyId),
+                ], 422);
+            }
+
             // STRONG duplicate guard — stop the SAME product being added twice to this shop. A match is
             // either the exact code (barcode / SKU), or the same NAME (case-insensitive, trimmed, spaces
             // collapsed) in this company. Checked up front so the user gets a clear "already exists"
@@ -892,6 +902,15 @@ class ProductsController extends BaseController
              // company so a different admin's identical code never blocks the edit, and ignore this
              // product's own row.
              $writeCompanyId = \App\Support\Tenant::companyIdForWrite($request->company_id ?? null);
+
+             // STORAGE LIMIT: block attaching a NEW photo on edit when the shop is out of storage.
+             // Fail-open; all other edits go through (only a new image upload is blocked when full).
+             if ($request->hasFile('image') && \App\Support\StorageGuard::isFull($writeCompanyId)) {
+                 return response()->json([
+                     'success' => false,
+                     'message' => \App\Support\StorageGuard::message($writeCompanyId),
+                 ], 422);
+             }
 
              // define validation rules for product
              $productRules = [

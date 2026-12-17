@@ -321,6 +321,30 @@ class SyncPull extends Command
             }
         }
 
+        // PLAN + LIMITS + SUBSCRIPTION: apply the cloud's current plan/limits to the local company
+        // row so a plan upgrade/downgrade on the live site reflects on the shop — its user + storage
+        // limits and the dashboard/expiry bar refresh on the next online sync (no reinstall). Only
+        // writes columns that exist locally (older desktop schemas may lack newer ones); fully guarded.
+        if ($featCid && !empty($data['company'])) {
+            try {
+                $co  = (array) $data['company'];
+                $upd = [];
+                foreach (['plan', 'seat_limit', 'storage_limit_mb', 'backup_mode', 'is_trial', 'trial_ends_at', 'subscription_ends_at'] as $f) {
+                    if (array_key_exists($f, $co)) $upd[$f] = $co[$f];
+                }
+                if ($upd) {
+                    $cols = \Illuminate\Support\Facades\Schema::getColumnListing('companies');
+                    $upd  = array_intersect_key($upd, array_flip($cols));
+                    if ($upd) {
+                        DB::table('companies')->where('id', $featCid)->update($upd);
+                        $applied['company_plan'] = $upd['plan'] ?? '(updated)';
+                    }
+                }
+            } catch (\Throwable $e) {
+                $this->warn('  company plan/limits: skipped (' . $e->getMessage() . ')');
+            }
+        }
+
         // USER CREDENTIALS: propagate cloud password (and active-status) changes DOWN so a
         // super-admin / admin password reset reaches the shop. Matched by email (unique per
         // company), username as a fallback. Only the password HASH + statut are updated — this

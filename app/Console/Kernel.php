@@ -41,6 +41,10 @@ class Kernel extends ConsoleKernel
         // super-admin command center reads a fresh number without a live scan on page load.
         $schedule->command('storage:recompute')->dailyAt('02:00')->withoutOverlapping();
 
+        // Cloud-side OFF-SITE backup: encrypt + upload each OneDrive-enabled shop to the central
+        // M365 account. No-op until OneDrive is connected. Needs the Hostinger cron to be running.
+        $schedule->command('backups:onedrive-run')->dailyAt('02:30')->withoutOverlapping();
+
         // Retention: delete credit proof attachments older than 30 days (row + file). Fires only
         // when the scheduler/cron is running; Credit History also purges opportunistically once/day
         // because the Hostinger cron is currently empty.

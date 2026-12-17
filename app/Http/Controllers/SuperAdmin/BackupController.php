@@ -4,7 +4,9 @@ namespace App\Http\Controllers\SuperAdmin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Company;
+use App\Support\BackupCrypto;
 use App\Support\BackupEngine;
+use App\Support\OneDriveService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -145,5 +147,51 @@ class BackupController extends Controller
         );
 
         return response()->json(['success' => true]);
+    }
+
+    /**
+     * ADDITIVE: back up a shop and upload the ENCRYPTED copy to OneDrive. Does not touch the
+     * existing local/hosting/download flows. Fails loudly only if OneDrive isn't ready; a
+     * successful run writes a `kind='onedrive'` row to the same health ledger the panel reads.
+     *
+     * Order: make the backup locally in memory -> encrypt -> upload -> prune -> record. The source
+     * export is the same pure-PHP per-shop dump the cloud already uses, so no new dump logic.
+     */
+    public function runOneDrive(Request $request, $id)
+    {
+        $company = Company::withoutGlobalScopes()->findOrFail($id);
+
+        if (!OneDriveService::isConnected()) {
+            return response()->json(['success' => false, 'message' => 'OneDrive is not connected. Connect it in the Backup panel first.'], 400);
+        }
+        if (!BackupCrypto::isConfigured()) {
+            return response()->json(['success' => false, 'message' => 'BACKUP_ENCRYPTION_KEY is not set — refusing to upload an unencrypted backup.'], 400);
+        }
+
+        $folder = $company->onedrive_folder ?: ($company->slug ?: ('company-' . $company->id));
+        $name   = 'backup-' . ($company->slug ?: ('company-' . $company->id)) . '-' . now()->format('Y-m-d_His') . '.sql.enc';
+
+        try {
+            $sql     = \App\Support\CompanyBackup::sql((int) $company->id); // existing exporter
+            $enc     = BackupCrypto::encrypt($sql);
+            $item    = OneDriveService::uploadBackup($enc, $folder, $name);
+            OneDriveService::prune($folder, (int) config('onedrive.retention', 14));
+
+            BackupEngine::recordResult((int) $company->id, 'onedrive', [
+                'status'  => 'ok',
+                'size_mb' => max(1, (int) ceil(strlen($enc) / (1024 * 1024))),
+                'file'    => $name,
+                'remote'  => $item['webUrl'] ?? ($item['id'] ?? null),
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Encrypted backup uploaded to OneDrive (' . $folder . '/' . $name . ').',
+                'file'    => $name,
+            ]);
+        } catch (\Throwable $e) {
+            BackupEngine::recordResult((int) $company->id, 'onedrive', ['status' => 'error', 'reason' => $e->getMessage()]);
+            return response()->json(['success' => false, 'message' => 'OneDrive backup failed: ' . $e->getMessage()], 500);
+        }
     }
 }

@@ -292,9 +292,29 @@
 
     <!-- Backup choice -->
     <b-modal hide-footer size="sm" id="cdBackupChoice" :title="company ? ('Backup — ' + company.name) : 'Backup'">
-      <p class="small text-muted mb-3">Download this shop's database records as a <strong>.sql</strong> file. Tip: save it into your <strong>OneDrive</strong> folder to keep the backup in the cloud.</p>
+      <p class="small text-muted mb-3">Download this shop's database records as a <strong>.sql</strong> file, or push an <strong>encrypted</strong> copy off-site to OneDrive.</p>
       <b-button block variant="primary" class="text-left" :disabled="backupBusy" @click="doBackup('local')"><i class="i-Download mr-1"></i> Download to this computer<small class="d-block">Saves straight to your PC now.</small></b-button>
-      <div v-if="backupBusy" class="text-center text-muted small mt-3"><i class="i-Loading"></i> Preparing backup…</div>
+
+      <!-- OneDrive off-site backup -->
+      <div class="mt-3 pt-3" style="border-top:1px solid #eef1f5">
+        <div v-if="!onedrive.configured" class="small text-muted">
+          OneDrive backups aren’t set up yet — the Microsoft credentials still need to be added on the server.
+        </div>
+        <template v-else>
+          <div v-if="onedrive.connected" class="small text-muted mb-2">
+            <span class="text-success">●</span> OneDrive connected<span v-if="onedrive.account_email"> as <strong>{{ onedrive.account_email }}</strong></span> —
+            <a href="#" @click.prevent="disconnectOneDrive">Disconnect</a>
+          </div>
+          <b-button v-if="onedrive.connected" block variant="outline-primary" class="text-left" :disabled="onedrive.busy" @click="backupToOneDrive">
+            <i class="i-Data-Backup mr-1"></i> Back up to OneDrive (encrypted)<small class="d-block">Uploads an AES-256 encrypted copy to this shop’s folder.</small>
+          </b-button>
+          <b-button v-else block variant="outline-primary" class="text-left" @click="connectOneDrive">
+            Connect OneDrive<small class="d-block">One-time sign-in with the Techsols Microsoft account.</small>
+          </b-button>
+        </template>
+      </div>
+
+      <div v-if="backupBusy || onedrive.busy" class="text-center text-muted small mt-3"><i class="i-Loading"></i> Working…</div>
     </b-modal>
 
     <!-- Pick user to impersonate -->
@@ -349,6 +369,7 @@ export default {
       dbPw: { set: false, password: null, version: 0, applied: true }, loadingDbPw: false, savingDbPw: false, showDbPw: false, dbPwInput: "",
       pwUsers: [], pwLoading: false, pwExpanded: null, pwValue: "", pwSaving: false,
       backupBusy: false,
+      onedrive: { configured: false, connected: false, account_email: null, busy: false },
       impUsers: [],
       purgeConfirm: "", purgeBusy: false,
       currencyOptions: [{ value: "PKR", text: "PKR" }, { value: "USD", text: "$ (USD)" }],
@@ -357,7 +378,18 @@ export default {
   computed: {
     companyId() { return this.$route.params.id; },
   },
-  mounted() { this.load(); },
+  mounted() {
+    this.load();
+    // The OneDrive connect popup postMessages back when consent finishes — refresh status then.
+    this._odListener = (ev) => {
+      if (ev && ev.data && ev.data.onedrive) {
+        this.loadOneDrive();
+        this.makeToast(ev.data.ok ? "success" : "danger", ev.data.ok ? "OneDrive connected" : "OneDrive connection failed");
+      }
+    };
+    window.addEventListener("message", this._odListener);
+  },
+  beforeDestroy() { if (this._odListener) window.removeEventListener("message", this._odListener); },
   methods: {
     load() {
       this.isLoading = true;
@@ -410,7 +442,7 @@ export default {
       }).catch(e => this.makeToast("danger", this.apiError(e)));
     },
     // ---- backup ----
-    openBackup() { this.backupBusy = false; this.$bvModal.show("cdBackupChoice"); },
+    openBackup() { this.backupBusy = false; this.loadOneDrive(); this.$bvModal.show("cdBackupChoice"); },
     doBackup(dest) {
       if (this.backupBusy) return;
       this.backupBusy = true;
@@ -428,6 +460,35 @@ export default {
         this.makeToast(data.success ? "success" : "warning", data.success ? "Backup saved on hosting" : "Backup failed");
         this.$bvModal.hide("cdBackupChoice"); this.load();
       }).catch(e => this.makeToast("danger", this.apiError(e))).then(() => { this.backupBusy = false; });
+    },
+    // ---- OneDrive off-site backup ----
+    loadOneDrive() {
+      axios.get("super-admin/onedrive/status").then(({ data }) => {
+        this.onedrive.configured = !!data.configured;
+        this.onedrive.connected = !!data.connected;
+        this.onedrive.account_email = data.account_email || null;
+      }).catch(() => {});
+    },
+    connectOneDrive() {
+      // One-time OAuth consent in a popup; OneDriveAuthController postMessages back when done.
+      const w = 520, h = 660;
+      const left = window.screenX + (window.outerWidth - w) / 2;
+      const top = window.screenY + (window.outerHeight - h) / 2;
+      window.open("/super-admin/onedrive/connect", "onedrive_connect", `width=${w},height=${h},left=${left},top=${top}`);
+    },
+    backupToOneDrive() {
+      if (this.onedrive.busy) return;
+      this.onedrive.busy = true;
+      axios.post(`super-admin/backups/${this.company.id}/onedrive`).then(({ data }) => {
+        this.makeToast(data.success ? "success" : "warning", data.message || (data.success ? "Uploaded to OneDrive" : "Upload failed"));
+        if (data.success) { this.$bvModal.hide("cdBackupChoice"); this.load(); }
+      }).catch(e => this.makeToast("danger", this.apiError(e))).then(() => { this.onedrive.busy = false; });
+    },
+    disconnectOneDrive() {
+      if (!confirm("Disconnect the OneDrive backup account? Scheduled OneDrive uploads will stop until you reconnect.")) return;
+      axios.post("super-admin/onedrive/disconnect").then(() => {
+        this.makeToast("warning", "OneDrive disconnected"); this.loadOneDrive();
+      }).catch(e => this.makeToast("danger", this.apiError(e)));
     },
     // ---- quick settings ----
     // Map the stored symbol to a dropdown option. Only $/PKR are supported, so anything

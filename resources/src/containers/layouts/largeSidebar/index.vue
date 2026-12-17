@@ -57,6 +57,12 @@
         :class="{ 'sidenav-open': getSideBarToggleProperties.isSideNavOpen }"
         class="main-content-wrap d-flex flex-column flex-grow-1"
       >
+        <!-- Storage "almost full / full" banner (shop only; shows from 85% up). In normal content
+             flow so it never fights the fixed header. Never blocks selling — informational. -->
+        <div v-if="storageBanner" class="storage-bar" :class="'storage-' + storageBanner.level">
+          <span>{{ storageBanner.icon }} {{ storageBanner.text }}</span>
+        </div>
+
         <transition name="page" mode="out-in">
           <router-view />
         </transition>
@@ -138,10 +144,29 @@ export default {
         return { level: "danger", icon: "⛔", cta,
           text: "Your " + kind + " has expired. Please renew now to avoid your account being suspended." };
       }
-      if (!isFinite(days) || days > warn) return null;   // more than a month away → no bar
+      // A TRIAL always shows its countdown the whole time (so the shop always sees time remaining).
+      // A paid subscription only warns inside the last `warn_days` window.
+      if (!isFinite(days) || (!isTrial && days > warn)) return null;
       const left = days <= 0 ? "ends today" : (days === 1 ? "ends in 1 day" : "ends in " + days + " days");
       return { level: days <= 3 ? "danger" : "warn", icon: days <= 3 ? "⛔" : "⏳", cta,
         text: "Your " + kind + " " + left + " — please renew to avoid your account being suspended." };
+    },
+    // Storage "almost full / full" banner. Shows only from 85% up (amber), red at 95%+/over.
+    // Reads the snapshot from get_user_auth; null for super-admins (no storage block there).
+    storageBanner() {
+      const s = this.currentUser && this.currentUser.storage;
+      if (!s) return null;
+      const pct  = Number(s.percent) || 0;
+      const over = !!s.over_limit;
+      if (!over && pct < 85) return null;   // plenty of room → no bar
+      const used = s.used_human || (s.used_mb + " MB");
+      const limit = s.limit_human || (s.limit_mb + " MB");
+      if (over) {
+        return { level: "danger", icon: "⛔",
+          text: "Storage full — " + used + " of " + limit + " used. New photo/file uploads are blocked. Free up space or ask to increase storage." };
+      }
+      return { level: pct >= 95 ? "danger" : "warn", icon: "⚠️",
+        text: "Storage almost full — " + used + " of " + limit + " used (" + pct + "%). Consider freeing space before it fills up." };
     },
   },
   mounted() {
@@ -208,6 +233,14 @@ export default {
 .has-sub-bar .main-content-wrap { margin-top: 124px !important; }
 /* Super-admin second bar (SuperAdminBar) is fixed too in some themes — keep it below the strip. */
 .has-sub-bar.has-sa-bar .main-content-wrap { margin-top: 124px !important; }
+
+/* ---- Storage "almost full / full" banner ----
+   In NORMAL document flow at the top of the content area (not fixed), so it never fights the
+   fixed header/expiry-bar layout. Shop-only, informational — never blocks selling. */
+.storage-bar { padding: 10px 16px; margin: 0 0 14px; border-radius: 8px;
+  font-size: 13px; font-weight: 600; text-align: center; }
+.storage-warn   { background: #fff3cd; color: #8a5a00; border: 1px solid #ffe08a; }
+.storage-danger { background: #fdecec; color: #b42318; border: 1px solid #f3b4ae; }
 
 /* Impersonation banner (fixed, ~34px) — drop the fixed header + content below it so it never
    covers the menu. */

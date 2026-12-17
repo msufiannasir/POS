@@ -78,6 +78,31 @@ class Company extends Model
         return (int) ($this->planMeta()['seat_limit'] ?? 1);
     }
 
+    /** Users that count toward the seat limit: this company's real staff (non-super-admin, live). */
+    public function userCount(): int
+    {
+        return (int) \App\Models\User::withoutGlobalScopes()
+            ->where('company_id', $this->id)
+            ->where('is_super_admin', 0)
+            ->whereNull('deleted_at')
+            ->count();
+    }
+
+    /** Seats still available under the plan (never negative — an over-limit shop shows 0, not -N). */
+    public function remainingSeats(): int
+    {
+        return max(0, $this->seatLimit() - $this->userCount());
+    }
+
+    /**
+     * Can this company add ANOTHER user under its plan? Grandfather-safe: a shop already AT or OVER
+     * its limit (e.g. after a downgrade) keeps every existing user — this only governs NEW adds.
+     */
+    public function canAddUser(): bool
+    {
+        return $this->userCount() < $this->seatLimit();
+    }
+
     /**
      * All users belonging to this company (tenant).
      */

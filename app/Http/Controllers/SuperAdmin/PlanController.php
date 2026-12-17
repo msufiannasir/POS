@@ -98,6 +98,7 @@ class PlanController extends Controller
             'price_label'          => ['nullable', 'string', 'max:40'],
             'price_monthly'        => ['nullable', 'integer', 'min:0', 'max:100000000'],
             'price_monthly_usd'    => ['nullable', 'integer', 'min:0', 'max:1000000'],
+            'billing_period'       => ['nullable', 'in:monthly,yearly'],
             'currency'             => ['nullable', 'string', 'max:8'],
             'seat_limit'           => ['nullable', 'integer', 'min:1', 'max:100000'],
             'storage_gb'           => ['nullable', 'integer', 'min:1', 'max:1000000'],
@@ -139,6 +140,12 @@ class PlanController extends Controller
             'is_popular'           => !empty($data['is_popular']),
             'is_active'            => true,
         ];
+        // billing_period remembers how the price was entered (monthly vs yearly); price_monthly stays
+        // the normalized per-month rate. Only written when the column exists (guarded pre-migration).
+        if (\Illuminate\Support\Facades\Schema::hasColumn('subscription_plans', 'billing_period')) {
+            $out['billing_period'] = in_array($data['billing_period'] ?? 'monthly', ['monthly', 'yearly'], true)
+                ? ($data['billing_period'] ?? 'monthly') : 'monthly';
+        }
         if ($keepKey === null && !empty($data['key'])) $out['key'] = $data['key'];
         return $out;
     }
@@ -153,6 +160,7 @@ class PlanController extends Controller
         return [
             'id' => $p->id, 'key' => $p->key, 'name' => $p->name, 'tagline' => $p->tagline,
             'price_label' => $p->price_label, 'price_monthly' => $p->price_monthly, 'price_monthly_usd' => $p->price_monthly_usd,
+            'billing_period' => $p->billing_period ?? 'monthly',
             'currency' => $p->currency, 'seat_limit' => $p->seat_limit, 'storage_gb' => $p->storage_gb,
             'backup_mode' => $p->backup_mode, 'cloud_retention_days' => $p->cloud_retention_days,
             'all_features' => (bool) $p->all_features, 'features' => array_values((array) $p->features),
