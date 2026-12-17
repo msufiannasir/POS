@@ -68,8 +68,13 @@ if (Test-Path "$Dist\www") { Remove-Item "$Dist\www" -Recurse -Force }
 Copy-Item "$Desktop\settings.json" "$Dist\settings.json" -Force
 # Bake THIS site's unique web-server port into settings.json so PHPDesktop binds its own port
 # (several single-site apps can then run on one PC). Literal replace of the template's 8899.
+# Bind LOOPBACK (127.0.0.1), NOT 0.0.0.0: a 0.0.0.0 bind is network-facing, so Windows Firewall
+# gates it and PHPDesktop dies with "internal local server was blocked by your firewall" whenever
+# the install-time UAC firewall prompt is declined (or the PC is on a Public network). Loopback is
+# never firewalled, so the POS always starts. (LAN phone-scanner needs 0.0.0.0 + the firewall rule
+# — that path is optional/untested and phones also work via cloud relay.)
 $sj = Get-Content "$Dist\settings.json" -Raw
-$sj = $sj.Replace('["0.0.0.0", 8899]', '["0.0.0.0", ' + $WebPort + ']')
+$sj = $sj.Replace('["127.0.0.1", 8899]', '["127.0.0.1", ' + $WebPort + ']')
 # ASCII (not UTF8) — PowerShell 5.1's UTF8 writes a BOM, which PHPDesktop's JSON parser chokes
 # on. settings.json is ASCII-only, so ASCII is safe and BOM-free (matches the .env writes).
 Set-Content "$Dist\settings.json" $sj -Encoding ASCII

@@ -87,6 +87,8 @@
         </p>
       </b-modal>
 
+      <!-- POS button hidden on request (the Full POS is still reachable via Sales menu / Ctrl+Q).
+           To restore, uncomment this block.
       <router-link
         v-if="currentUserPermissions && currentUserPermissions.includes('Pos_view')"
         class="btn btn-outline-primary tn-sm btn-rounded"
@@ -94,6 +96,21 @@
       >
       <span class="ul-btn__text ml-1">POS</span>
       </router-link>
+      -->
+      <!-- Manual backup: an admin downloads a .sql backup of this shop's data straight to their PC. -->
+      <a
+        v-if="currentUserPermissions && currentUserPermissions.includes('permissions_view')"
+        href="#" class="btn btn-outline-primary tn-sm btn-rounded ml-1"
+        :class="{ disabled: backupBusy }"
+        title="Download a backup of your shop's data to this computer"
+        @click.prevent="downloadBackup"
+      >
+        <!-- Keep the label fixed as "Backup" (only swap the icon to a spinner while working) so the
+             button never changes width — a wider "Backing up…" was pushing the nav and overlapping
+             the Online badge onto the Alerts menu. -->
+        <i :class="backupBusy ? 'i-Loading' : 'i-Data-Backup'"></i>
+        <span class="ul-btn__text ml-1">Backup</span>
+      </a>
       <!-- Phone-scan nudge: items scanned from a paired phone while the till isn't open. Clicking
            opens Quick Sale, where each phone's scans appear in its own bill tab. -->
       <router-link
@@ -351,6 +368,7 @@ export default {
   data() {
 
     return {
+      backupBusy: false,     // manual "Backup" button in-progress flag
       scanPendingCount: 0,   // phone scans waiting to be pulled (shows the "N scanned" nudge)
       stockChangeCount: 0,   // stock edits by OTHER staff in the last 24h (bell notification for the admin)
       langs: [
@@ -543,6 +561,25 @@ export default {
   },
 
   methods: {
+    // Manual backup: download a .sql backup of this shop's data straight to the admin's computer.
+    downloadBackup() {
+      if (this.backupBusy) return;
+      this.backupBusy = true;
+      window.axios.get("shop-backup/download", { responseType: "blob" })
+        .then((resp) => {
+          const url = URL.createObjectURL(new Blob([resp.data], { type: "application/sql" }));
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "backup-" + new Date().toISOString().slice(0, 10) + ".sql";
+          document.body.appendChild(a); a.click(); a.remove();
+          URL.revokeObjectURL(url);
+          if (this.$bvToast) this.$bvToast.toast("Backup downloaded to this computer.", { variant: "success", solid: true, title: "Backup" });
+        })
+        .catch(() => {
+          if (this.$bvToast) this.$bvToast.toast("Could not create the backup.", { variant: "danger", solid: true, title: "Backup" });
+        })
+        .then(() => { this.backupBusy = false; });
+    },
     // Poll how many phone scans are waiting. The badge invites opening the till. We skip while the
     // user is ON Quick Sale (it drains scans itself, so a count there would be misleading) and when
     // offline. Fails silent (feature off → 403 → count stays 0 → no badge).

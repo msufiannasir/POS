@@ -25,7 +25,7 @@
     }
   },
   "web_server": {
-    "listen_on": ["0.0.0.0", 8899],
+    "listen_on": ["127.0.0.1", 8899],
     "threads": 25,
     "www_directory": "www/public",
     "index_files": ["index.php", "index.html"],

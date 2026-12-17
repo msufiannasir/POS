@@ -677,6 +677,8 @@ Route::middleware(['auth:api', 'Is_Active'])->group(function () {
     //------------------------------------------------------------------\\
 
     Route::get('get_user_auth', 'UserController@GetUserAuth');
+    // Shop-side manual backup: admin downloads a .sql backup of their own shop to their computer.
+    Route::get('shop-backup/download', 'ShopBackupController@download');
     Route::resource('users', 'UserController')->only(['index','store','show','update','edit']);
     Route::get('users/{id}/access', 'UserController@access');
     Route::put('users/{id}/access', 'UserController@saveAccess');
