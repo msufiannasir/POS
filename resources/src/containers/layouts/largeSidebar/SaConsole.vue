@@ -3,7 +3,7 @@
     <!-- Dark left sidebar -->
     <aside class="sac-side">
       <div class="sac-brand sac-brand--logo">
-        <div class="sac-brandtile"><img src="/images/techsols-pos-logo-trans.png" class="sac-brandimg" alt="Techsols POS"/></div>
+        <div class="sac-brandtile"><img src="/images/techsols-pos-logo-trans.png?v=2" class="sac-brandimg" alt="Techsols POS"/></div>
         <div class="sac-brand-sub">Super Admin</div>
       </div>
 

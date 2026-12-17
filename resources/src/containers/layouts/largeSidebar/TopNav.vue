@@ -27,7 +27,7 @@
     <div class="logo">
        <router-link to="/app/dashboard">
         <span class="tn-logo-tile">
-          <img :src="(currentUser.logo && currentUser.logo !== 'logo-default.png') ? '/images/'+currentUser.logo : '/images/techsols-pos-logo-trans.png'" alt="logo">
+          <img :src="(currentUser.logo && currentUser.logo !== 'logo-default.png') ? '/images/'+currentUser.logo : '/images/techsols-pos-logo-trans.png?v=2'" alt="logo">
         </span>
        </router-link>
     </div>
