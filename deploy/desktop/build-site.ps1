@@ -86,7 +86,7 @@ Step "2/7 Copy the Laravel app into www (runtime files ONLY - no docs/source/dum
 # .env copies, and ALL of storage\ - it holds the CLOUD's Passport signing keys, the OTA
 # publisher-private.key and DB dumps. Each install makes its own Passport keys (launch.bat).
 $inclDirs  = @("app","bootstrap","config","database","Modules","public","resources\views","routes","vendor")
-$inclFiles = @("artisan","composer.json","server.php","modules_statuses.json","version.txt")
+$inclFiles = @("artisan","composer.json","server.php","modules_statuses.json","version.txt","cacert.pem")
 $junkXF    = @(".env",".env.*","*.log","*.bak*","*.orig","*.md","*.sql","*.stackdump","yarn.lock")
 foreach ($d in $inclDirs) {
   if (-not (Test-Path "$App\$d")) { continue }
@@ -100,6 +100,13 @@ foreach ($f in @("launch.bat","launch.vbs")) { Copy-Item "$Desktop\$f" "$Dist\ww
 foreach ($d in @("storage\app\public","storage\logs","storage\framework\cache\data","storage\framework\sessions","storage\framework\views","bootstrap\cache")) {
   New-Item -ItemType Directory -Force -Path "$Dist\www\$d" | Out-Null
 }
+# The app is "installed" ONLY if storage/app/public/installed exists (routes/web.php gates EVERY
+# page on it; SetupController writes it as the last wizard step). We ship a PRE-SEEDED DB, but the
+# whole storage\ tree is excluded above (it holds cloud secrets) and recreated empty — which drops
+# this marker, so the desktop app wrongly showed the "Stocky Setup" wizard and, on finish, re-ran
+# the seeders against the already-seeded DB => "1062 Duplicate entry '1' for key 'PRIMARY'". Recreate
+# the marker here so a pre-seeded install goes straight to login and NEVER runs the installer.
+Set-Content -Path "$Dist\www\storage\app\public\installed" -Value "Contents" -NoNewline -Encoding ASCII
 $pruned = Get-ChildItem -LiteralPath "\\?\$Dist\www" -File -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.FullName.Length -gt 255 }
 foreach ($f in $pruned) { Remove-Item -LiteralPath $f.FullName -Force -ErrorAction SilentlyContinue }
 # Pruning long paths (>255) is a guard so robocopy/Inno/the target FS don't choke — but if a
@@ -132,10 +139,21 @@ if ($e -match '(?m)^APP_KEY=\s*$') {
   $e = $e -replace '(?m)^APP_KEY=.*$', ('APP_KEY=base64:' + [Convert]::ToBase64String($kb))
 }
 if ($e -match '(?m)^SYNC_ROLE=') { $e = $e -replace '(?m)^SYNC_ROLE=.*','SYNC_ROLE=desktop' } else { $e = $e.TrimEnd() + "`r`nSYNC_ROLE=desktop`r`n" }
-$e = $e -replace '(?m)^CLOUD_SYNC_BASE_URL=.*', ('CLOUD_SYNC_BASE_URL=' + $CloudUrl)
-$e = $e -replace '(?m)^CLOUD_SYNC_TOKEN=.*', ('CLOUD_SYNC_TOKEN=' + $Token)
+# ADD-if-missing (not just replace): a plain -replace is a no-op when the line is
+# absent from the template .env, which shipped installs with an EMPTY base_url →
+# permanent false "Offline" + no sync. Append the line when it isn't already there.
+if ($e -match '(?m)^CLOUD_SYNC_BASE_URL=') { $e = $e -replace '(?m)^CLOUD_SYNC_BASE_URL=.*', ('CLOUD_SYNC_BASE_URL=' + $CloudUrl) } else { $e = $e.TrimEnd() + "`r`nCLOUD_SYNC_BASE_URL=$CloudUrl`r`n" }
+if ($e -match '(?m)^CLOUD_SYNC_TOKEN=')    { $e = $e -replace '(?m)^CLOUD_SYNC_TOKEN=.*',    ('CLOUD_SYNC_TOKEN=' + $Token) }    else { $e = $e.TrimEnd() + "`r`nCLOUD_SYNC_TOKEN=$Token`r`n" }
 # Match APP_URL to THIS site's web port (used for Laravel URL generation / asset links).
 $e = $e -replace '(?m)^APP_URL=.*', ('APP_URL=http://127.0.0.1:' + $WebPort)
+# FORCE the bundled-DB coordinates to their known-correct values. The seed is ALWAYS imported into
+# the `elite_pos` database on loopback with no password (skip-grant-tables), so the shipped .env must
+# point there. Forcing them (instead of trusting the template) guards against a drifted/edited .env
+# shipping a wrong DB name/password — which would make the app connect to a non-existent database.
+$e = $e -replace '(?m)^DB_HOST=.*',     'DB_HOST=127.0.0.1'
+$e = $e -replace '(?m)^DB_DATABASE=.*', 'DB_DATABASE=elite_pos'
+$e = $e -replace '(?m)^DB_USERNAME=.*', 'DB_USERNAME=root'
+$e = $e -replace '(?m)^DB_PASSWORD=.*', 'DB_PASSWORD='
 Set-Content $envPath $e -Encoding ASCII
 
 Step "4/7 Unpack portable MariaDB"
@@ -219,9 +237,30 @@ if (Test-Path $countsFile) {
   Write-Host "seeded OK: companies rows = $chk (no manifest)"
 }
 (Get-Content $envPath) -replace '^DB_PORT=.*',"DB_PORT=$DbPort" | Set-Content $envPath -Encoding ASCII
-& "$Dist\mariadb\bin\mysqladmin.exe" @cli shutdown 2>&1 | Out-Null
-Start-Sleep -Seconds 3
-if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue }
+# Shut the seed DB down CLEANLY, then WAIT for it to fully exit (InnoDB must flush its buffers to
+# disk). The old code slept a fixed 3s then force-killed — but flushing a freshly-imported DB often
+# takes longer, so the kill left the data-seed dir DIRTY. On the shop's first launch MariaDB then ran
+# slow InnoDB crash recovery (seen as "Starting crash recovery ... To recover: N pages"), which could
+# exceed launch.bat's DB-ready wait and open the app window before the DB accepted connections — a
+# 500 ("No connection could be made") on the start page. Waiting for a clean exit here ships a
+# cleanly-closed data dir, so first launch is fast and the DB is up before the window opens.
+# NOTE: mysqladmin does NOT accept --max-allowed-packet (it's a query-client/server variable), so
+# it must NOT be passed the full $cli (which carries it for the mariadb query client). Passing it
+# made mysqladmin abort with "unknown variable 'max-allowed-packet'" BEFORE it ever sent SHUTDOWN —
+# the server never stopped, the loop below waited the full 60s, then force-killed it => dirty data
+# dir => slow InnoDB crash recovery on first launch. Use mysqladmin-safe args (same as the ping).
+$adminCli = @("--no-defaults", "--plugin-dir=$plugin", "-h", "127.0.0.1", "-P", "$seedPort", "-u", "root")
+& "$Dist\mariadb\bin\mysqladmin.exe" @adminCli shutdown 2>&1 | Out-Null
+for ($i = 0; $i -lt 60; $i++) {
+  if ($proc.HasExited) { break }
+  Start-Sleep -Seconds 1
+}
+if (-not $proc.HasExited) {
+  Write-Host "  WARNING: seed mysqld did not shut down cleanly within 60s; forcing (data dir may need recovery)"
+  Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+} else {
+  Write-Host "  seed DB shut down cleanly (data dir is consistent - no crash recovery on first launch)"
+}
 
 Step "6/7 Launchers (per-site data folder: %APPDATA%\$InstallDirName)"
 # Template launch.bat so THIS site keeps its data in its OWN %APPDATA%\ElitePOS-<slug>
@@ -264,7 +303,11 @@ if ($sjCheck -notmatch '"www_directory"\s*:\s*"www/public"') { throw "settings.j
 if (-not (Test-Path "$Dist\mariadb\data-seed")) { throw "Bundle incomplete - seeded DB folder (mariadb\data-seed) missing" }
 $envCheck = Get-Content "$Dist\www\.env" -Raw
 if ($envCheck -notmatch '(?m)^APP_KEY=base64:.+$') { throw "Bundle .env has no valid APP_KEY - the app would 500 on every request" }
-Write-Host "bundle verified: engine + php + MariaDB + app + seed + APP_KEY all present"
+# The pre-seeded app must point at the bundled DB and must be marked installed, or it falls into the
+# Stocky setup wizard and re-seeds an already-seeded DB (1062 duplicate-entry). Fail the build here.
+if ($envCheck -notmatch '(?m)^DB_DATABASE=elite_pos\s*$') { throw "Bundle .env DB_DATABASE is not elite_pos - the app would connect to the wrong/empty database" }
+if (-not (Test-Path "$Dist\www\storage\app\public\installed")) { throw "Bundle missing storage\app\public\installed - the app would show the setup wizard and re-seed (1062 duplicate)" }
+Write-Host "bundle verified: engine + php + MariaDB + app + seed + APP_KEY + DB name + installed-marker all present"
 
 if ($SkipCompile) {
   Step "7/7 SKIPPED compile (-SkipCompile). Dist ready at: $Dist"

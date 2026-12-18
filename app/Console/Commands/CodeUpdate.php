@@ -43,7 +43,7 @@ class CodeUpdate extends Command
 
         // 1) fetch the manifest from the PINNED cloud host only
         try {
-            $resp = Http::withToken($token)->acceptJson()->timeout(15)->get($base . '/api/code/manifest');
+            $resp = Http::withOptions(['verify' => \App\Support\CloudCa::verify()])->withToken($token)->acceptJson()->timeout(15)->get($base . '/api/code/manifest');
         } catch (\Throwable $e) {
             $this->warn('Cloud unreachable — will retry later.');
             return self::SUCCESS;
@@ -95,7 +95,7 @@ class CodeUpdate extends Command
         $url = $base . ($m['download'] ?? '');
         $zip = $staging . DIRECTORY_SEPARATOR . 'package.zip';
         try {
-            $dl = Http::timeout(600)->sink($zip)->get($url);
+            $dl = Http::withOptions(['verify' => \App\Support\CloudCa::verify()])->timeout(600)->sink($zip)->get($url);
             if (!$dl->successful()) {
                 $this->error('Download failed (HTTP ' . $dl->status() . ').');
                 return self::FAILURE;

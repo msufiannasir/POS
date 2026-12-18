@@ -394,7 +394,8 @@ class SyncController extends Controller
         $base = rtrim((string) config('sync.base_url', env('CLOUD_SYNC_BASE_URL', '')), '/');
         if ($base !== '') {
             try {
-                \Illuminate\Support\Facades\Http::connectTimeout(3)->timeout(4)->get($base . '/api/ping');
+                \Illuminate\Support\Facades\Http::withOptions(['verify' => \App\Support\CloudCa::verify()])
+                    ->connectTimeout(4)->timeout(8)->get($base . '/api/ping');
                 $up = true; // got any response → the cloud host is reachable (internet is up)
             } catch (\Throwable $e) {
                 $up = false; // connection failed → no internet / cloud down

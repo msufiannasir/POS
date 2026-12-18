@@ -68,7 +68,7 @@ class SyncPush extends Command
         // Cheap connectivity probe. If the cloud is unreachable we exit quietly — the
         // outbox just keeps queuing, however long the shop stays offline.
         try {
-            $ping = Http::timeout(6)->get($base . '/api/ping');
+            $ping = Http::withOptions(['verify' => \App\Support\CloudCa::verify()])->timeout(6)->get($base . '/api/ping');
             if (!$ping->successful()) {
                 $this->warn('Cloud not reachable (ping HTTP ' . $ping->status() . ') — will retry later.');
                 return self::SUCCESS;
@@ -220,7 +220,7 @@ class SyncPush extends Command
         $items = $rows->map($build)->all();
 
         try {
-            $res = Http::withToken($token)->acceptJson()->timeout(60)->post($url, [$wrapKey => $items]);
+            $res = Http::withOptions(['verify' => \App\Support\CloudCa::verify()])->withToken($token)->acceptJson()->timeout(60)->post($url, [$wrapKey => $items]);
         } catch (\Throwable $e) {
             // No response at all = the shop lost internet mid-push. Infrastructure, not a bad op:
             // keep the rows pending and retry — never let a blip light the red "Sync error" badge.

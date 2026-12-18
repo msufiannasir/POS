@@ -77,7 +77,7 @@ class SyncPull extends Command
         }
 
         try {
-            $res = Http::withToken($token)->acceptJson()->timeout(120)
+            $res = Http::withOptions(['verify' => \App\Support\CloudCa::verify()])->withToken($token)->acceptJson()->timeout(120)
                 ->withHeaders(['X-Desktop-Db-Version' => (string) DesktopDbAuth::appliedVersion()])
                 ->get($base . '/api/sync/pull');
         } catch (\Throwable $e) {

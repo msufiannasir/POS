@@ -39,9 +39,19 @@ class ResolveTenantFromDomain
 
         $host = strtolower($request->getHost()); // no port
 
-        $companyDomain = CompanyDomain::whereNotNull('verified_at')
-            ->where('domain', $host)
-            ->first();
+        // Fail SAFE on a DB hiccup here, same as the isUp()/hasTable() guards above. The quick
+        // isUp() probe can pass yet the real connection be refused a moment later (a desktop
+        // startup/restart gap where the bundled MariaDB is briefly not listening). Previously that
+        // threw straight out of ->first() and 500'd the desktop start page. Domain-based tenancy is
+        // additive (no match = fall through), so on any DB error we simply skip resolution and
+        // continue — the offline-shell middleware upstream still catches a truly-down DB.
+        try {
+            $companyDomain = CompanyDomain::whereNotNull('verified_at')
+                ->where('domain', $host)
+                ->first();
+        } catch (\Throwable $e) {
+            return $next($request);
+        }
 
         if ($companyDomain && $companyDomain->company) {
             app()->instance('currentCompany', $companyDomain->company);

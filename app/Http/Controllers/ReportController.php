@@ -3961,7 +3961,7 @@ class ReportController extends BaseController
                 $nestedData['sold_amount'] = SaleDetail::with('sale')->where('product_id', $product->id)
                 ->where(function ($query) use ($view_records) {
                     if (!$view_records) {
-                        return $query->whereHas('sale', function ($q) use ($request) {
+                        return $query->whereHas('sale', function ($q) {
                             $q->where('user_id', '=', Auth::user()->id);
                         });
 
@@ -3985,7 +3985,7 @@ class ReportController extends BaseController
                 $lims_product_sale_data = SaleDetail::select('sale_unit_id', 'quantity')->with('sale')->where('product_id', $product->id)
                     ->where(function ($query) use ($view_records) {
                         if (!$view_records) {
-                            return $query->whereHas('sale', function ($q) use ($request) {
+                            return $query->whereHas('sale', function ($q) {
                                 $q->where('user_id', '=', Auth::user()->id);
                             });
 
@@ -4036,7 +4036,7 @@ class ReportController extends BaseController
                 $nestedData['sold_amount'] = SaleDetail::with('sale')->where('product_id', $product->id)
                 ->where(function ($query) use ($view_records) {
                     if (!$view_records) {
-                        return $query->whereHas('sale', function ($q) use ($request) {
+                        return $query->whereHas('sale', function ($q) {
                             $q->where('user_id', '=', Auth::user()->id);
                         });
 
@@ -4060,7 +4060,7 @@ class ReportController extends BaseController
                 $sold_qty = SaleDetail::select('sale_unit_id', 'quantity')->with('sale')->where('product_id', $product->id)
                 ->where(function ($query) use ($view_records) {
                     if (!$view_records) {
-                        return $query->whereHas('sale', function ($q) use ($request) {
+                        return $query->whereHas('sale', function ($q) {
                             $q->where('user_id', '=', Auth::user()->id);
                         });
 
@@ -4299,7 +4299,7 @@ class ReportController extends BaseController
          $sale_details_data = SaleDetail::with('product','sale','sale.client','sale.warehouse')
             ->where(function ($query) use ($view_records) {
                 if (!$view_records) {
-                    return $query->whereHas('sale', function ($q) use ($request) {
+                    return $query->whereHas('sale', function ($q) {
                         $q->where('user_id', '=', Auth::user()->id);
                     });
                 }
@@ -4455,7 +4455,7 @@ class ReportController extends BaseController
          $purchase_details_data = PurchaseDetail::with('product','purchase','purchase.provider','purchase.warehouse')
             ->where(function ($query) use ($view_records) {
                 if (!$view_records) {
-                    return $query->whereHas('purchase', function ($q) use ($request) {
+                    return $query->whereHas('purchase', function ($q) {
                         $q->where('user_id', '=', Auth::user()->id);
                     });
                 }
@@ -4984,4 +4984,4 @@ class ReportController extends BaseController
  
      }
 
-}
+}

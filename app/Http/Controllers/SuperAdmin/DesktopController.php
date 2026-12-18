@@ -343,10 +343,29 @@ class DesktopController extends Controller
         $st = $this->reconcile($slot);
         $ready = $this->artefactPath($slot) !== null;
 
-        // On the Linux cloud a site with no published installer can ONLY be built on the Windows
-        // build machine — present that clearly instead of a stale "building"/"error" status (which
-        // looked like a failure and re-triggered a doomed build). Self-heals every existing site.
-        if (!$ready && ($st['state'] ?? '') !== 'ready' && stripos(PHP_OS, 'WIN') !== 0) {
+        if ($ready) {
+            // A real installer is present in the slot (published from the Windows build box via
+            // site:publish-installer). Report it as READY even if status.json was later clobbered
+            // to "windows_only" by a fullBuild() on this Linux host — otherwise the live Download
+            // button vanishes for a shop that already has a working installer. Self-heal the
+            // on-disk status so the panel (which keys off state) shows Download, not the build hint.
+            if (($st['state'] ?? '') !== 'ready') {
+                $p = $this->artefactPath($slot);
+                $st = array_merge($slot['extra'], [
+                    'state'   => 'ready',
+                    'slug'    => $st['slug'] ?? null,
+                    'file'    => basename($p),
+                    'size'    => filesize($p),
+                    'size_mb' => round(filesize($p) / 1048576, 2),
+                    'sha256'  => $st['sha256'] ?? null,
+                    'at'      => $st['at'] ?? now()->toIso8601String(),
+                ]);
+                $this->writeStatus($slot, $st);
+            }
+        } elseif (($st['state'] ?? '') !== 'ready' && stripos(PHP_OS, 'WIN') !== 0) {
+            // On the Linux cloud a site with no published installer can ONLY be built on the Windows
+            // build machine — present that clearly instead of a stale "building"/"error" status
+            // (which looked like a failure and re-triggered a doomed build).
             $st = array_merge($st, \App\Support\DesktopBuilder::windowsOnlyStatus($id));
         }
 
@@ -383,6 +402,22 @@ class DesktopController extends Controller
         // Instead fail fast with guidance: the installer is compiled on the Windows build machine
         // and uploaded here, then this very panel serves it as a download.
         if (stripos(PHP_OS, 'WIN') !== 0) {
+            // CRITICAL: if an installer was already published for this site (from the Windows build
+            // box), NEVER overwrite its ready status with "windows_only" — even on a force rebuild.
+            // Doing so made the live Download button disappear after a successful publish. A rebuild
+            // request on Linux is a no-op by necessity; keep serving the existing installer.
+            if ($this->artefactPath($slot) !== null) {
+                $cur = $this->readStatus($slot);
+                if (($cur['state'] ?? '') !== 'ready') {
+                    $cur['state'] = 'ready';
+                    $this->writeStatus($slot, $cur);
+                }
+                return response()->json(array_merge($cur, [
+                    'state'   => 'ready',
+                    'ready'   => true,
+                    'message' => 'The installer is already built and ready to download. (Rebuild a new one on the Windows build machine: ' . $slot['extra']['company'] . ')',
+                ]), 200);
+            }
             $wo = array_merge($slot['extra'], \App\Support\DesktopBuilder::windowsOnlyStatus($id), [
                 'slug' => $st['slug'] ?? null,
             ]);

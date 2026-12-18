@@ -20,9 +20,10 @@
 |   - included / excluded       : human-readable bullets for the wizard card (display only).
 |
 | Backup policy (per the shop owner's spec):
-|   - Basic : manual local backups only (no auto, no cloud).
-|   - Max   : auto DAILY local backup on the PC  +  cloud backups kept 1 MONTH (30 days).
-|   - Pro   : auto DAILY local backup on the PC  +  cloud backups kept 1 WEEK  (7 days).
+|   - Basic : manual local backup only (no automatic backups, no Drive).
+|   - Max   : manual local backup + automatic daily backups to Drive, kept 7 days.
+|   - Pro   : manual local backup + automatic daily backups to Drive, kept 30 days,
+|            plus manual backup to Drive.
 |
 | 'trial_days', 'support_whatsapp' and 'warn_days' are platform-wide knobs.
 */
@@ -65,11 +66,11 @@ return [
                 'Full offline POS (desktop .exe)',
                 'All core POS features',
                 'Version update on request',
-                'Local backups — manual only',
+                'Manual local backup',
             ],
             'excluded' => [
-                'Automatic daily backup',
-                'Cloud backups',
+                'Automatic daily backups to Drive',
+                'Manual backup to Drive',
                 'Mobile selling',
                 'AI features',
             ],
@@ -77,7 +78,7 @@ return [
 
         'max' => [
             'name'                => 'Max',
-            'tagline'             => 'Mobile selling, product photos, daily PC backup + 1 month of cloud backups.',
+            'tagline'             => 'Mobile selling, product photos, automatic daily backups to Drive kept 7 days.',
             'price'               => 'Popular',    // display label on the wizard card
             'price_monthly'       => 3000,         // numeric PKR/month (placeholder — adjust to real pricing)
             'currency'            => 'PKR',
@@ -86,7 +87,7 @@ return [
             'backup_mode'         => 'local_auto_cloud',
             'daily_local_backup'  => true,
             'cloud_backup'        => true,
-            'cloud_retention_days'=> 30,   // keep cloud backups for 1 month
+            'cloud_retention_days'=> 7,    // Max: keep Drive backups 7 days
             'features'    => [
                 // everything in Basic …
                 'products', 'sales', 'pos', 'purchases', 'quotations',
@@ -105,17 +106,19 @@ return [
                 'Mobile selling — 1 salesperson',
                 'Mobile product create / update + photo uploads',
                 'Mobile invoice sharing (text)',
-                'Automatic daily backup saved on your PC',
-                'Cloud backups kept 1 month',
+                'Manual local backup',
+                'Automatic daily backups to Drive',
+                'Backups kept 7 days',
             ],
             'excluded' => [
+                'Manual backup to Drive',
                 'AI features',
             ],
         ],
 
         'pro' => [
             'name'                => 'Pro',
-            'tagline'             => 'Everything, plus AI bill reading, two-way sync, daily PC backup + cloud backups.',
+            'tagline'             => 'Everything, plus AI bill reading, two-way sync, automatic daily backups to Drive kept 30 days.',
             'price'               => 'All features',  // display label on the wizard card
             'price_monthly'       => 6000,            // numeric PKR/month (placeholder — adjust to real pricing)
             'currency'            => 'PKR',
@@ -124,7 +127,7 @@ return [
             'backup_mode'         => 'local_auto_cloud',
             'daily_local_backup'  => true,
             'cloud_backup'        => true,
-            'cloud_retention_days'=> 7,    // keep cloud backups for 1 week
+            'cloud_retention_days'=> 30,   // Pro: keep Drive backups 30 days
             // Pro unlocks the entire catalogue — resolved at runtime so new features are
             // automatically part of Pro without editing this list.
             'features'    => '*',
@@ -135,8 +138,10 @@ return [
                 'Mobile PDF invoice sharing',
                 'Upload old bill pictures (AI reads them)',
                 'Payment-proof attachments',
-                'Automatic daily backup saved on your PC',
-                'Cloud backups kept 1 week',
+                'Manual local backup',
+                'Automatic daily backups to Drive',
+                'Backups kept 30 days',
+                'Manual backup to Drive',
             ],
             'excluded' => [],
         ],

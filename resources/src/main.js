@@ -123,8 +123,14 @@ Vue.use(VueCookies);
 var VueCookie = require('vue-cookie');
 Vue.use(VueCookie);
 
-import VueExcelXlsx from "vue-excel-xlsx";
-Vue.use(VueExcelXlsx);
+// Lazy-load vue-excel-xlsx: its component pulls in SheetJS/xlsx (~900KB), but Excel export is only
+// used on a handful of list pages. Registering it as an ASYNC global component (instead of the eager
+// Vue.use plugin) splits xlsx into its own chunk that downloads ONLY when a <vue-excel-xlsx> button
+// is actually rendered — taking ~900KB out of the always-loaded main bundle. Same component name, so
+// every page's <vue-excel-xlsx> usage keeps working unchanged.
+Vue.component("vue-excel-xlsx", () =>
+    import(/* webpackChunkName: "vue-excel-xlsx" */ "vue-excel-xlsx/VueExcelXlsx.vue")
+);
 
 window.axios = require('axios');
 window.axios.defaults.baseURL = '/api/';

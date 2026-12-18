@@ -15,6 +15,17 @@ set "DBPORT=3309"
 REM --- kill any orphaned bundled mysqld from a previous unclean exit (never XAMPP's) ---
 powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='mysqld.exe'\" | Where-Object { $_.ExecutablePath -like '*ElitePOS*mariadb*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }" >nul 2>&1
 
+REM --- OPcache FILE cache (BIG speedup) -----------------------------------------------------
+REM The bundled PHP serves pages as CGI (php-cgi spawned per request), so the in-memory opcode
+REM cache is cold every request and recompiles the whole app each load. Point php.ini at a
+REM per-install writable file cache so compiled opcodes PERSIST across requests, and enable
+REM file_cache_only (which also sidesteps the Windows SHM "ASLR" fatal). Done here — before any
+REM php call below — and idempotent, so the baked placeholder becomes a path valid on THIS PC.
+set "OPCDIR=%APPDIR%\opcache"
+if not exist "%APPDIR%" mkdir "%APPDIR%" >nul 2>&1
+if not exist "%OPCDIR%" mkdir "%OPCDIR%" >nul 2>&1
+powershell -NoProfile -Command "$p='%BASE%php\php.ini'; if(Test-Path $p){ $d=('%OPCDIR%' -replace '\\','/'); $c=Get-Content $p -Raw; $c=$c -replace '(?m)^opcache\.file_cache\s*=.*', ('opcache.file_cache = \"'+$d+'\"'); $c=$c -replace '(?m)^opcache\.file_cache_only\s*=.*','opcache.file_cache_only = 1'; Set-Content $p $c -Encoding ASCII -NoNewline }" >nul 2>&1
+
 REM ============================================================================
 REM SELF-HEAL: never open the app with a missing document root. If a PREVIOUS code-update
 REM swap was interrupted (power loss, a cross-volume move that failed, an AV lock) www can be
@@ -71,6 +82,10 @@ REM has none; recreate it and regenerate the discovered-packages manifest, other
 REM framework service providers (view, etc.) never register and every request 500s.
 if not exist "%BASE%www\bootstrap\cache" mkdir "%BASE%www\bootstrap\cache"
 pushd "%BASE%www" & "%BASE%php\php.exe" artisan package:discover >nul 2>&1 & "%BASE%php\php.exe" artisan config:clear >nul 2>&1 & popd
+REM Code changed (OTA): drop the OPcache file cache so the new code can't be shadowed by cached
+REM opcodes compiled from the previous version. It rebuilds lazily on the next requests.
+if exist "%OPCDIR%" rmdir /S /Q "%OPCDIR%" >nul 2>&1
+mkdir "%OPCDIR%" >nul 2>&1
 del "%STG%\update.flag" >nul 2>&1
 REM An OTA code update may add new tables/columns (e.g. the stock-sync ledger). Mark that the
 REM DB needs migrating; it runs below once MariaDB is up — so the shop gets schema changes with
@@ -194,11 +209,23 @@ popd
 REM --- open the app (blocks until the window is closed) ---
 "%BASE%ElitePOS.exe"
 
-REM --- app closed: shut the database down cleanly (re-read the password: it may have been
+REM --- CRITICAL: do NOT shut the DB down if another ElitePOS instance is still running. ---
+REM settings.json has single_instance=true, so a SECOND click of the shortcut makes the new
+REM ElitePOS.exe hand off to the already-open window and exit IMMEDIATELY — which returns from the
+REM line above at once and would fall straight into the shutdown below, killing the DB out from
+REM under the instance that's still open (the app then goes "Offline" with a stripped navbar, or
+REM 500s). Give any child windows of a genuine close a moment to exit, then only shut the shared
+REM bundled DB down when NO ElitePOS.exe remains (the real last-close).
+ping -n 3 127.0.0.1 >nul
+tasklist /FI "IMAGENAME eq ElitePOS.exe" 2>nul | find /I "ElitePOS.exe" >nul && goto :keep_db_up
+
+REM --- genuine last close: shut the database down cleanly (re-read the password: it may have been
 REM set or removed from the super-admin panel while the app was open) ---
 set "DBPASS="
 if exist "%APPDIR%\db.secret" set /p DBPASS=<"%APPDIR%\db.secret"
 set "PWARG="
 if defined DBPASS set "PWARG=-p%DBPASS%"
 "%MARIADB%\bin\mysqladmin.exe" --no-defaults --plugin-dir="%MARIADB%\lib\plugin" -h 127.0.0.1 -P %DBPORT% -u root %PWARG% shutdown >nul 2>&1
+
+:keep_db_up
 endlocal

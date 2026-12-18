@@ -48,8 +48,11 @@ $kb = New-Object byte[] 32
 $appKey = 'base64:' + [Convert]::ToBase64String($kb)
 $e = $e -replace '(?m)^APP_KEY=.*$', ('APP_KEY=' + $appKey)
 if ($e -match '(?m)^SYNC_ROLE=') { $e = $e -replace '(?m)^SYNC_ROLE=.*','SYNC_ROLE=desktop' } else { $e = $e.TrimEnd() + "`r`nSYNC_ROLE=desktop`r`n" }
-$e = $e -replace '(?m)^CLOUD_SYNC_BASE_URL=.*', ('CLOUD_SYNC_BASE_URL=' + $CloudUrl)
-$e = $e -replace '(?m)^CLOUD_SYNC_TOKEN=.*',    ('CLOUD_SYNC_TOKEN=' + $Token)
+# ADD-if-missing (not just replace): a bare -replace is a no-op when the line is
+# absent, which shipped installs with an EMPTY base_url → permanent false "Offline"
+# + no sync. Append the line when it isn't already present.
+if ($e -match '(?m)^CLOUD_SYNC_BASE_URL=') { $e = $e -replace '(?m)^CLOUD_SYNC_BASE_URL=.*', ('CLOUD_SYNC_BASE_URL=' + $CloudUrl) } else { $e = $e.TrimEnd() + "`r`nCLOUD_SYNC_BASE_URL=$CloudUrl`r`n" }
+if ($e -match '(?m)^CLOUD_SYNC_TOKEN=')    { $e = $e -replace '(?m)^CLOUD_SYNC_TOKEN=.*',    ('CLOUD_SYNC_TOKEN=' + $Token) }    else { $e = $e.TrimEnd() + "`r`nCLOUD_SYNC_TOKEN=$Token`r`n" }
 $e = $e -replace '(?m)^DB_PORT=.*','DB_PORT=3309'
 # DB name: a pack installs into the DEFAULT `elite_pos` so a normal SINGLE-SITE install works out
 # of the box (launch.bat imports the seed into elite_pos, and www\.env points at elite_pos → they
