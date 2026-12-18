@@ -569,12 +569,15 @@ export default {
 }
 
 /* ===== Collapsed (hamburger) layout for narrow screens =====
-   Below 1200px the horizontal row can't fit, so we hide it and show a ☰
-   button that opens the whole menu as a vertical dropdown panel. Submenus
-   expand inline (accordion) on click instead of floating. ===== */
+   Below 1400px the horizontal row (8 top items) + the top-bar status cluster
+   (Online/Sync/Backup) can't share one line, so we hide the bar and show a ☰
+   button that opens the whole menu as a vertical dropdown panel. This matters
+   for the DESKTOP .exe, which runs at ~1280px effective width under Windows
+   display scaling — at the old 1200px threshold the menu overlapped the
+   connectivity badge. Submenus expand inline (accordion) on click. ===== */
 .tm-burger { display: none; }
 
-@media (max-width: 1199.98px){
+@media (max-width: 1400px){
   /* Hide the theme's old (non-functional) sidebar toggle; use our burger instead. */
   .main-header .menu-toggle { display: none !important; }
 

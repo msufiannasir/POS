@@ -876,6 +876,16 @@ export default {
   .net-badge .net-badge-text { display: none; }
   .net-badge { padding: 0 9px; margin-right: 6px; }
 }
+/* In-between band (1401–1550px): the full horizontal menu is still shown but the
+   row is cramped, so shrink the status cluster (Online/Sync badges + Backup label)
+   to icons-only so it can never overlap the last menu item. Below 1400px the menu
+   itself collapses to a hamburger (see TopMenu.vue), which frees the whole row, so
+   the badge text + "Backup" label return there. */
+@media (min-width: 1400.01px) and (max-width: 1550px){
+  .net-badge .net-badge-text { display: none; }
+  .main-header .header-part-right .ul-btn__text { display: none; }
+  .net-badge { padding: 0 9px; margin-right: 6px; }
+}
 
 /* Header logo on a clean white tile (fits the shop logo or the Techsols default). Overrides the
    theme's forced 60x60 square so the wide logo isn't squished. */

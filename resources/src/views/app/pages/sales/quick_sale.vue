@@ -1189,8 +1189,21 @@ export default {
     canCredit() {
       // Gated: when the shop's "Credit / Udhaar sales" feature is OFF, a short payment is never
       // allowed on credit → the cashier must take full payment.
-      return this.$featureOn('credit_sale')
-        && !!this.sale.client_id && String(this.sale.client_id) !== String(this.defaultClient);
+      if (!this.$featureOn('credit_sale')) return false;
+      // A credit sale needs a real customer to owe against. That's either a customer already
+      // SELECTED (not Walk-in), OR one about to be CREATED from the Invoice Details (name + phone +
+      // "Save as a new customer") — the customer is created & attached before the sale is recorded.
+      // A plain Walk-in with no new-customer has no ledger, so credit stays blocked.
+      const realCustomer = !!this.sale.client_id && String(this.sale.client_id) !== String(this.defaultClient);
+      return realCustomer || this.willCreateCustomer;
+    },
+    // TRUE when the cashier has filled the Invoice Details to create a new customer: "Save as a new
+    // customer" ticked WITH both a name and a phone. This lets a credit sale proceed by creating the
+    // customer first (saveInvoiceCustomerThenPay), instead of being blocked for being Walk-in.
+    willCreateCustomer() {
+      return !!this.sale.save_customer
+        && (this.sale.customer_name || "").trim() !== ""
+        && (this.sale.customer_phone || "").trim() !== "";
     },
     // The bill currently shown in the cart.
     activeBill() { return this.bills[this.activeIndex] || null; },
@@ -1217,7 +1230,11 @@ export default {
     // Display name of the selected customer (for the credit/udhaar message).
     customerLabel() {
       const c = (this.clients || []).find(x => String(x.id) === String(this.sale.client_id));
-      return c ? c.name : "customer";
+      if (c) return c.name;
+      // No real customer selected yet, but if one is about to be created from the Invoice Details,
+      // show that typed name in the credit message instead of a generic "customer".
+      const typed = (this.sale.customer_name || "").trim();
+      return typed || "customer";
     },
     // Grand total owed across all customers with a pending credit balance.
     duesTotal() { return this.dues.reduce((s, c) => s + (parseFloat(c.due) || 0), 0); },
@@ -3355,7 +3372,9 @@ export default {
       if (this.payment.Reglement !== "credit") return;
       if (!this.canCredit) {
         this.makeToast("warning",
-          "Select a customer (not Walk-in) before choosing Credit (Udhaar).", "Credit sale");
+          this.$featureOn('credit_sale')
+            ? "Select a customer, or tick “Save as a new customer” with a name and phone, before choosing Credit (Udhaar)."
+            : "Credit (Udhaar) sales are turned off for this shop.", "Select the customer");
         this.payment.Reglement = "cash";
         return;
       }
@@ -3533,8 +3552,9 @@ export default {
         this.makeToast("danger",
           "Short payment (" + this.currencySym + " " + this.money(parseFloat(this.payment.received_amount) || 0) +
           " of " + this.currencySym + " " + this.money(this.GrandTotal) +
-          "). Select a customer (not Walk-in) to put the " + this.currencySym + " " + this.money(this.creditDue) +
-          " balance on credit, or collect the full amount.", "Short payment");
+          "). Select a customer, or tick “Save as a new customer” with a name and phone, to put the " +
+          this.currencySym + " " + this.money(this.creditDue) +
+          " balance on credit — or collect the full amount.", "Select the customer");
         this.$nextTick(() => { if (this.$refs.payAmount) { this.$refs.payAmount.focus(); this.$refs.payAmount.select(); } });
         return;
       }
