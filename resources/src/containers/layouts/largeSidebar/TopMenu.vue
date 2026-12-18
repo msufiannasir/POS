@@ -111,6 +111,7 @@
           <template v-if="showSettingsCore">
             <li v-if="has('setting_system')" class="tm-item"><router-link to="/app/settings/System_settings" @click.native="closeAll"><i class="i-Gear"></i>{{ $t('SystemSettings') }}</router-link></li>
             <li v-if="has('setting_system')" class="tm-item"><router-link to="/app/settings/feature_access" @click.native="closeAll"><i class="i-Gears"></i>Feature Access</router-link></li>
+            <li class="tm-item"><router-link to="/app/settings/my_plan" @click.native="closeAll"><i class="i-Credit-Card"></i>My Plan</router-link></li>
             <li v-if="has('pos_settings')" class="tm-item"><router-link to="/app/settings/pos_settings" @click.native="closeAll"><i class="i-Cash-Register"></i>{{ $t('pos_settings') }}</router-link></li>
             <li v-if="has('pos_settings')" class="tm-item"><router-link to="/app/connect_phone" @click.native="closeAll"><i class="i-QR-Code"></i>Connect a phone</router-link></li>
             <li v-if="has('pos_settings') && $featureOn('mobile_monitor')" class="tm-item"><router-link to="/app/settings/mobile_activity" @click.native="closeAll"><i class="i-Smartphone"></i>Mobile Activity</router-link></li>

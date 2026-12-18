@@ -161,6 +161,16 @@ const baseRoutes = [
                         /* webpackChunkName: "feature_access" */ "./views/app/pages/settings/feature_access"
                     )
             },
+
+            // My Plan (shop sees current + other plans, requests a change)
+            {
+                path: "/app/settings/my_plan",
+                name: "my_plan",
+                component: () =>
+                    import(
+                        /* webpackChunkName: "my_plan" */ "./views/app/pages/settings/my_plan"
+                    )
+            },
                
             //Products
             {

@@ -106,6 +106,12 @@ Route::middleware(['auth:api', 'mobile_lan'])->group(function () {
 Route::middleware(['auth:api', 'Is_Active'])->group(function () {
 
     Route::get("dashboard_data", "DashboardController@dashboard_data");
+
+    //-------------------------- Subscription (My Plan) --------------------------
+    // The shop views its current plan + the other plans, and requests a change (recorded + emailed
+    // to Techsols). Does NOT change the plan — only the super-admin applies a change.
+    Route::get('subscription/plans',    'SubscriptionController@plans');
+    Route::post('subscription/request', 'SubscriptionController@requestChange');
     
     Route::get('/retrieve-customer', 'StripeController@retrieveCustomer');
     Route::post('/update-customer-stripe', 'StripeController@updateCustomer');
