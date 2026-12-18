@@ -53,6 +53,7 @@
             <div v-else class="cd-muted">No subscription</div>
             <div class="cd-btnrow">
               <b-button size="sm" variant="primary" @click="renew"><i class="i-Repeat-2"></i> Renew / change plan</b-button>
+              <b-button size="sm" variant="outline-secondary" :disabled="resyncing" @click="resyncFeatures" title="Re-apply this plan's feature set (enable plan features, disable the rest)"><i :class="resyncing ? 'i-Loading' : 'i-Gears'"></i> Re-sync plan features</b-button>
               <b-button v-if="(company.plan || 'basic') !== 'basic'" size="sm" class="cd-btn-danger" @click="cancelPlan">Cancel</b-button>
             </div>
           </div>
@@ -372,6 +373,7 @@ export default {
       onedrive: { configured: false, connected: false, account_email: null, busy: false },
       impUsers: [],
       purgeConfirm: "", purgeBusy: false,
+      resyncing: false,
       currencyOptions: [{ value: "PKR", text: "PKR" }, { value: "USD", text: "$ (USD)" }],
     };
   },
@@ -424,6 +426,14 @@ export default {
     // ---- subscription ----
     renew() {
       this.$refs.renewModal.open({ id: this.company.id, name: this.company.name, plan: this.company.plan, endsAt: this.company.subscription && this.company.subscription.ends_at, currency: this.company.currency_symbol });
+    },
+    resyncFeatures() {
+      if (this.resyncing) return;
+      if (!confirm(`Re-apply the "${this.company.plan || 'basic'}" plan's features to ${this.company.name}? This enables the plan's features and disables the rest (your manual Feature Control toggles are kept).`)) return;
+      this.resyncing = true;
+      axios.post(`super-admin/companies/${this.company.id}/resync-features`).then(({ data }) => {
+        this.makeToast("success", data.message || "Features re-synced to the plan." + (data ? ` (${data.enabled} on, ${data.disabled} off)` : ""));
+      }).catch(e => this.makeToast("danger", this.apiError(e))).then(() => { this.resyncing = false; });
     },
     cancelPlan() {
       if (!confirm(`Cancel ${this.company.name}'s paid plan? It will be downgraded to Basic (free) and keep working on Basic features.`)) return;

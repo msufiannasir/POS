@@ -869,6 +869,8 @@ Route::middleware(['auth:api', 'super_admin'])->prefix('super-admin')->group(fun
     Route::post('companies/{id}/renew',             'SuperAdmin\CompanyController@renewSubscription');
     // Cancel a paid subscription: downgrade to Basic (free) + clear the renewal date (reversible).
     Route::post('companies/{id}/cancel-subscription', 'SuperAdmin\CompanyController@cancelSubscription');
+    // Re-apply this shop's current plan feature gating on demand (fix drift / pre-gating shops).
+    Route::post('companies/{id}/resync-features', 'SuperAdmin\CompanyController@resyncFeatures');
     // Admin Management — dedicated super-admin accounts (separate platform logins).
     Route::get('admins',                 'SuperAdmin\AdminController@index');
     Route::post('admins',                'SuperAdmin\AdminController@store');

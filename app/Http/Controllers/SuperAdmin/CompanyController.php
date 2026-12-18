@@ -280,6 +280,38 @@ class CompanyController extends Controller
     }
 
     /**
+     * Re-apply this shop's CURRENT plan feature preset on demand (enable the plan's features,
+     * disable the rest). Fixes drift or shops created before plan gating existed — without changing
+     * the plan, dates, or the super-admin's manual Feature-Control toggles (those compose on top).
+     */
+    public function resyncFeatures($id)
+    {
+        $company = Company::withoutGlobalScopes()->findOrFail($id);
+        $plan = $company->plan ?: 'basic';
+        $this->seedPlanFeatures((int) $company->id, $plan);
+
+        $def     = \App\Support\Plans::get($plan);
+        $catalog = array_keys(config('features', []));
+        $granted = ($def['features'] ?? []) === '*'
+            ? $catalog
+            : array_values(array_intersect($catalog, (array) ($def['features'] ?? [])));
+
+        \App\Models\ActivityLog::record(
+            'company.features_resync',
+            'Re-synced ' . $company->name . ' features to the ' . ucfirst($plan) . ' plan',
+            'company', $company->id, true
+        );
+
+        return response()->json([
+            'success'  => true,
+            'plan'     => $plan,
+            'enabled'  => count($granted),
+            'disabled' => max(0, count($catalog) - count($granted)),
+            'message'  => 'Features re-synced to the ' . ucfirst($plan) . ' plan.',
+        ]);
+    }
+
+    /**
      * Super-admin "Renew / Extend / Change plan" (Phase 3). Writes subscription_ends_at so an
      * expired shop unlocks (the new date syncs down to its desktop on reconnect).
      *  - plan   (optional) : switch plan → re-seed its feature preset + backup_mode.
